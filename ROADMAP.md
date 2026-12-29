@@ -21,3 +21,17 @@ Restaurar o teste funcional do backend em isolamento sem segredos, com limites d
 Executar as mesmas tarefas e limites de tokens da v1. Comparar GPU local, GPU + NPU, Colab, duas T4 com modelos independentes e 32B distribuído. Medir arranque frio e quente, p50/p95, tokens/s, duração total, custo por tarefa válida, retries e sucesso. Preservar dados históricos e separar resultados simulados. Testar cache de pesos privados respeitando licenças. Adiar TPU até existir backend compatível.
 
 Considerar 2.0 estável quando os testes reais de falha, retoma, isolamento, quotas e encerramento passarem, o painel distinguir rapidez de qualidade e a comparação com main estiver revista. A criação da branch não publica uma release nem faz merge.
+
+## Reutilização antes de implementar
+
+Comparação documental de 29 de dezembro de 2026. Não foram instalados nem testados estes projetos adicionais.
+
+| Projeto | Aplicação ao plano | Decisão proposta |
+|---|---|---|
+| [gpu-router](https://github.com/ayushg8/gpu-router) | Quotas, seleção de Kaggle ou Colab, transferência de checkpoints | Estudar como referência na fase 2. A versão consultada exige macOS Apple Silicon e não cobre a máquina AMD. |
+| [LangGraph persistence](https://docs.langchain.com/oss/python/langgraph/persistence) | Retoma do grafo por thread_id | Experimentar SqliteSaver local antes de introduzir mais infraestrutura. Para granularidade por artefacto, separar tarefas ou manter os registos por ID. |
+| [LiteLLM Router](https://docs.litellm.ai/docs/router/learn/concepts) | Balanceamento, cooldown e fallback de endpoints compatíveis | Avaliar como adaptador. Escolher uma única camada responsável pelos retries e medir tentativas reais. Não substituir o controlo de jobs remotos por um proxy HTTP. |
+| [SOLLOL](https://github.com/B-A-M-N/SOLLOL) | Escolha de instância Ollama por disponibilidade e VRAM | Estudar os critérios de encaminhamento. Verificar separadamente llama-server e Lemonade. |
+| [Ray](https://docs.ray.io/en/latest/core/fault-tolerance/tasks.html) | Reexecução de tarefas após perda de processos ou nós | Reavaliar apenas quando existirem vários nós persistentes sob controlo próprio. |
+
+Teste de decisão para a fase 2: comparar o coordenador atual com um adaptador pequeno usando os mesmos prompts sintéticos e falhas injetadas. Medir tarefas perdidas, pedidos repetidos, tempo de recuperação, latência e dependências. Exigir zero perdas de resultados persistidos. Não adicionar bibliotecas só por sobreposição funcional.

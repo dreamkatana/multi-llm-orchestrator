@@ -1,3 +1,26 @@
+# Multi-LLM Orchestrator · 2.0.0-alpha.1
+
+Esta branch acrescenta um coordenador tolerante a falhas, lotes retomáveis em segundo plano e preparação de jobs remotos. A [main](https://github.com/dreamkatana/multi-llm-orchestrator/tree/main) mantém a implementação original. [Comparar versões](https://github.com/dreamkatana/multi-llm-orchestrator/compare/main...v2.0).
+
+## Arranque local
+
+Usar Python 3.11+ na raiz do repositório, de preferência num ambiente virtual. Iniciar os servidores locais que estiverem disponíveis. Copiar .env.example para .env apenas se ainda não existir e adaptar WORKERS. O Colab fica inativo sem URL.
+
+```sh
+python -m pip install -r requirements.txt
+python -m unittest -v
+python batch.py .runs/demo --tasks tasks.example.json --background
+python batch.py .runs/demo --status
+```
+
+O comando inicial cria um diretório novo. O PID confirma o arranque, não a conclusão. Consultar .runs/demo/worker.log e results.json. Para retomar depois de uma falha, executar `python batch.py .runs/demo --background` sem --tasks. Manter o manifesto e os resultados juntos e não editar o manifesto de um lote iniciado. O ficheiro de bloqueio impede dois coordenadores em simultâneo no mesmo diretório. A máquina e os servidores precisam de permanecer ligados. A retoma após reiniciar a máquina é manual.
+
+Para testar o fluxo de seis artefactos, executar `python langgraph_pool.py`. A validação nesta alpha é estática. Não prova que o endpoint responde. A retoma por ID pertence ao batch.py. Ver [arquitetura](ARCHITECTURE.md), [cloud](CLOUD_PROVIDERS.md), [contexto](PROJECT_CONTEXT.md), [plano](ROADMAP.md), [tarefas](TODO.md) e [instruções para agentes](AGENTS.md).
+
+## Referência histórica da v1
+
+As medições, nomes de hardware e instruções seguintes descrevem a versão original. bench_matrix.py e worker_pool_demo.py continuam como referências da v1. O guia de arranque acima aplica-se à v2.
+
 # Multi-LLM Orchestrator (LangGraph + Work-Stealing Pool)
 
 Heterogeneous multi-LLM orchestration combining **Remote Cloud GPU (OpenAI-compatible)**, **Local iGPU (AMD Radeon 860M via Vulkan)**, and **Local NPU (AMD XDNA 2 via FastFlowLM)** in a unified **Work-Stealing** worker pool with **LangGraph** state management and automatic **Clarify/Retry** routing.

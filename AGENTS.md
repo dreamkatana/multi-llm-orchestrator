@@ -2,6 +2,8 @@
 
 Trabalha em v2.0 ou numa branch derivada. Confirma o estado com `git status` e compara com `git diff origin/main...HEAD`. Preserva o trabalho local e a main. Lê PROJECT_CONTEXT.md, ARCHITECTURE.md, CLOUD_PROVIDERS.md, ROADMAP.md e TODO.md antes de planear a próxima etapa. Comunica em português de Portugal.
 
+Write all new or updated repository content in English, including documentation, code, comments, and commit messages. Communicate with the user in European Portuguese.
+
 ## Invariantes
 
 - A queda de uma GPU, NPU ou endpoint nunca deve cancelar tarefas independentes. Reatribuir pedidos falhados a workers saudáveis, incluindo os que já terminaram a sua fila. Limitar tentativas quando todos falham.

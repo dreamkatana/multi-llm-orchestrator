@@ -1,25 +1,30 @@
 # Multi-LLM Orchestrator · 2.0.0-alpha.1
 
-Esta branch acrescenta um coordenador tolerante a falhas, lotes retomáveis em segundo plano e preparação de jobs remotos. A [main](https://github.com/dreamkatana/multi-llm-orchestrator/tree/main) mantém a implementação original. [Comparar versões](https://github.com/dreamkatana/multi-llm-orchestrator/compare/main...v2.0).
+This branch adds a fault-tolerant scheduler, resumable background batches, and tools for preparing remote jobs. The [main branch](https://github.com/dreamkatana/multi-llm-orchestrator/tree/main) retains the original implementation. [Compare main and v2.0](https://github.com/dreamkatana/multi-llm-orchestrator/compare/main...v2.0).
 
-## Arranque local
+## Run locally
 
-Usar Python 3.11+ na raiz do repositório, de preferência num ambiente virtual. Iniciar os servidores locais que estiverem disponíveis. Copiar .env.example para .env apenas se ainda não existir e adaptar WORKERS. O Colab fica inativo sem URL.
+Use Python 3.11 or later from the repository root, preferably in a virtual environment. Start the local inference servers available on your machine. If you need custom settings, copy `.env.example` to `.env` only if `.env` does not already exist. Colab stays inactive when its URL is empty.
 
 ```sh
 python -m pip install -r requirements.txt
 python -m unittest -v
+export WORKERS=gpu,npu
 python batch.py .runs/demo --tasks tasks.example.json --background
 python batch.py .runs/demo --status
 ```
 
-O comando inicial cria um diretório novo. O PID confirma o arranque, não a conclusão. Consultar .runs/demo/worker.log e results.json. Para retomar depois de uma falha, executar `python batch.py .runs/demo --background` sem --tasks. Manter o manifesto e os resultados juntos e não editar o manifesto de um lote iniciado. O ficheiro de bloqueio impede dois coordenadores em simultâneo no mesmo diretório. A máquina e os servidores precisam de permanecer ligados. A retoma após reiniciar a máquina é manual.
+Set `WORKERS` to `gpu` or `npu` if only one server is available. The first batch command creates a new run directory. The PID confirms that the background process started. Check `.runs/demo/worker.log` and `.runs/demo/results.json` for progress and completion.
 
-Para testar o fluxo de seis artefactos, executar `python langgraph_pool.py`. A validação nesta alpha é estática. Não prova que o endpoint responde. A retoma por ID pertence ao batch.py. Ver [arquitetura](ARCHITECTURE.md), [cloud](CLOUD_PROVIDERS.md), [contexto](PROJECT_CONTEXT.md), [plano](ROADMAP.md), [tarefas](TODO.md) e [instruções para agentes](AGENTS.md).
+To resume after a failure, run `python batch.py .runs/demo --background` without `--tasks`. Keep the manifest and results together and leave the manifest unchanged once the batch starts. A lock file prevents two coordinators from running in the same directory. Keep the machine and servers running. After a reboot, resume the batch manually.
 
-## Referência histórica da v1
+Run `python langgraph_pool.py` to try the six-artifact workflow. This alpha uses static validation, which cannot verify that the generated endpoint responds. Only `batch.py` supports resuming by task ID.
 
-As medições, nomes de hardware e instruções seguintes descrevem a versão original. bench_matrix.py e worker_pool_demo.py continuam como referências da v1. O guia de arranque acima aplica-se à v2.
+See the [architecture](ARCHITECTURE.md), [cloud providers](CLOUD_PROVIDERS.md), [project context](PROJECT_CONTEXT.md), [roadmap](ROADMAP.md), [task list](TODO.md), and [agent instructions](AGENTS.md).
+
+## Historical v1 reference
+
+The measurements, hardware descriptions, and instructions below apply to the original release. The v1 reference scripts are `bench_matrix.py` and `worker_pool_demo.py`. For v2, follow the local setup above and use `batch.py` with the [v2 benchmark kit](benchmarks/v2/).
 
 # Multi-LLM Orchestrator (LangGraph + Work-Stealing Pool)
 

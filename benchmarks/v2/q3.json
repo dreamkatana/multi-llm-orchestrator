@@ -1,0 +1,20 @@
+[
+  {
+    "id": "q01",
+    "worker": "npu",
+    "max_tokens": 160,
+    "prompt": "Return ONLY a JSON array containing the distinct values of [3,12,3,1,12] sorted numerically in descending order."
+  },
+  {
+    "id": "q02",
+    "worker": "colab",
+    "max_tokens": 160,
+    "prompt": "Return ONLY JSON with keys name, alert. name is node-2. alert is a boolean, true only if latency 14 ms is strictly above 105 ms."
+  },
+  {
+    "id": "q03",
+    "worker": "gpu",
+    "max_tokens": 160,
+    "prompt": "Return ONLY JSON with exactly the keys id, total. id is 3. total is 14 times 5 plus 7."
+  }
+]

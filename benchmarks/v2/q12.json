@@ -1,0 +1,74 @@
+[
+  {
+    "id": "q01",
+    "worker": "npu",
+    "max_tokens": 160,
+    "prompt": "Return ONLY a JSON array containing the distinct values of [3,12,3,1,12] sorted numerically in descending order."
+  },
+  {
+    "id": "q02",
+    "worker": "colab",
+    "max_tokens": 160,
+    "prompt": "Return ONLY JSON with keys name, alert. name is node-2. alert is a boolean, true only if latency 14 ms is strictly above 105 ms."
+  },
+  {
+    "id": "q03",
+    "worker": "gpu",
+    "max_tokens": 160,
+    "prompt": "Return ONLY JSON with exactly the keys id, total. id is 3. total is 14 times 5 plus 7."
+  },
+  {
+    "id": "q04",
+    "worker": "npu",
+    "max_tokens": 160,
+    "prompt": "Return ONLY a JSON array containing the distinct values of [6,15,6,4,15] sorted numerically in descending order."
+  },
+  {
+    "id": "q05",
+    "worker": "colab",
+    "max_tokens": 160,
+    "prompt": "Return ONLY JSON with keys name, alert. name is node-5. alert is a boolean, true only if latency 35 ms is strictly above 105 ms."
+  },
+  {
+    "id": "q06",
+    "worker": "gpu",
+    "max_tokens": 160,
+    "prompt": "Return ONLY JSON with exactly the keys id, total. id is 6. total is 17 times 8 plus 7."
+  },
+  {
+    "id": "q07",
+    "worker": "npu",
+    "max_tokens": 160,
+    "prompt": "Return ONLY a JSON array containing the distinct values of [9,18,9,7,18] sorted numerically in descending order."
+  },
+  {
+    "id": "q08",
+    "worker": "colab",
+    "max_tokens": 160,
+    "prompt": "Return ONLY JSON with keys name, alert. name is node-8. alert is a boolean, true only if latency 56 ms is strictly above 105 ms."
+  },
+  {
+    "id": "q09",
+    "worker": "gpu",
+    "max_tokens": 160,
+    "prompt": "Return ONLY JSON with exactly the keys id, total. id is 9. total is 20 times 3 plus 7."
+  },
+  {
+    "id": "q10",
+    "worker": "npu",
+    "max_tokens": 160,
+    "prompt": "Return ONLY a JSON array containing the distinct values of [4,21,4,10,21] sorted numerically in descending order."
+  },
+  {
+    "id": "q11",
+    "worker": "colab",
+    "max_tokens": 160,
+    "prompt": "Return ONLY JSON with keys name, alert. name is node-11. alert is a boolean, true only if latency 77 ms is strictly above 105 ms."
+  },
+  {
+    "id": "q12",
+    "worker": "gpu",
+    "max_tokens": 160,
+    "prompt": "Return ONLY JSON with exactly the keys id, total. id is 12. total is 23 times 6 plus 7."
+  }
+]

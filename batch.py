@@ -1,0 +1,81 @@
+"""Finite, resumable JSON batches. One local coordinator per run directory."""
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from resilient_pool import atomic, dispatch, registry
+
+
+def read_tasks(path):
+    rows = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("Expected a non-empty JSON list")
+    tasks = {}
+    for row in rows:
+        key = row["id"]
+        prompt = row["prompt"]
+        limit = row.get("max_tokens", 512)
+        if not isinstance(key, str) or not key or key in tasks:
+            raise ValueError("Task IDs must be unique non-empty strings")
+        if not isinstance(prompt, str) or not prompt.strip() or type(limit) != int or limit < 1:
+            raise ValueError("Invalid prompt or token limit")
+        tasks[key] = (row.get("worker"), prompt, limit)
+    return tasks
+
+
+def run(folder):
+    import filelock
+    with filelock.FileLock(str(folder / "run.lock"), timeout=0):
+        tasks = read_tasks(folder / "tasks.json")
+        path = folder / "results.json"
+        done = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        pending = {key: t for key, t in tasks.items() if key not in done}
+
+        def save(key, answer, role):
+            done[key] = dict(worker=role, answer=answer)
+            atomic(path, json.dumps(done, indent=2, ensure_ascii=False))
+
+        if pending:
+            missing = dispatch(pending, registry(), save)
+            if missing:
+                print("Unresolved:", missing, flush=True)
+                return 2
+        return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("--tasks", type=Path, help="New run only")
+    parser.add_argument("--background", action="store_true")
+    parser.add_argument("--status", action="store_true")
+    args = parser.parse_args()
+    folder = args.folder.resolve()
+    manifest = folder / "tasks.json"
+    if args.tasks:
+        read_tasks(args.tasks)
+        folder.mkdir(parents=True, mode=0o700, exist_ok=False)
+        atomic(manifest, args.tasks.read_text(encoding="utf-8"))
+    tasks = read_tasks(manifest)
+    if args.status:
+        path = folder / "results.json"
+        done = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        print(f"{len(done)}/{len(tasks)} complete. Pending:", sorted(tasks.keys() - done.keys()))
+        return 0
+    if args.background:
+        options = (dict(creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+                   if os.name == "nt" else dict(start_new_session=True))
+        with (folder / "worker.log").open("a", encoding="utf-8") as log:
+            child = subprocess.Popen([sys.executable, "-u", str(Path(__file__).resolve()), str(folder)],
+                                     stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                                     **options)
+        print(f"PID {child.pid}, log {folder / 'worker.log'}")
+        return 0
+    return run(folder)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

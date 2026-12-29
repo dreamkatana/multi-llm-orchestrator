@@ -1,0 +1,5 @@
+[
+  {"id":"api","worker":"gpu","prompt":"Describe GET /api/health in two sentences."},
+  {"id":"qa","worker":"npu","prompt":"Give three test cases for a health endpoint."},
+  {"id":"docs","prompt":"Write a short README for a health API on port 5055."}
+]

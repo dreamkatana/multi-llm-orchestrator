@@ -7,16 +7,9 @@ Persists Shared State to Redis (127.0.0.1:6379) when available, with JSON fallba
 """
 import json
 import os
-import py_compile
-import random
-import subprocess
-import sys
-import threading
-import time
-import urllib.request
-from collections import deque
-from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import TypedDict
+from resilient_pool import atomic, dispatch, registry
 
 from langgraph.graph import END, START, StateGraph
 
@@ -27,13 +20,6 @@ except ImportError:
 
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pool_output_lg")
 
-ENDPOINTS = {
-    "colab": (os.getenv("COLAB_API_URL", "https://your-colab-tunnel.trycloudflare.com/v1/chat/completions"), os.getenv("COLAB_MODEL", "qwen3:14b")),
-    "gpu": (os.getenv("GPU_API_URL", "http://127.0.0.1:8088/v1/chat/completions"), os.getenv("GPU_MODEL", "qwen3.5-9b")),
-    "npu": ("http://127.0.0.1:13305/api/v1/chat/completions", "qwen3.5-4b-FLM"),
-}
-
-
 class PoolState(TypedDict):
     goal: str
     contract: str
@@ -43,6 +29,7 @@ class PoolState(TypedDict):
     retries: int
     errors: list[str]
     summary: str
+    missing: list[str]
 
 
 def persist_state(state: PoolState):
@@ -52,43 +39,17 @@ def persist_state(state: PoolState):
         json.dump(state, f, indent=2)
     if redis is not None:
         try:
-            r = redis.Redis(host="127.0.0.1", port=6379, socket_connect_timeout=1)
+            r = redis.Redis(host="127.0.0.1", port=6379, socket_connect_timeout=1, socket_timeout=1)
             r.set("langgraph:pool:state", json.dumps(state))
         except Exception:
             pass
 
 
 def call_llm(role: str, prompt: str, max_tokens: int = 900) -> str:
-    """Call target hardware endpoint; falls back to next available if offline."""
-    order = [role] + [r for r in ("gpu", "npu") if r != role]
-    for r in order:
-        url, model = ENDPOINTS[r]
-        body = json.dumps({
-            "model": model,
-            "messages": [{"role": "user", "content": f"/no_think\n{prompt}"}],
-            "max_tokens": max_tokens,
-            "temperature": 0.1,
-            "stream": False,
-        }).encode("utf-8")
-        try:
-            req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
-            with urllib.request.urlopen(req, timeout=90) as resp:
-                d = json.loads(resp.read().decode("utf-8"))
-            msg = d.get("choices", [{}])[0].get("message", {})
-            txt = msg.get("content") or ""
-            if "</think>" in txt:
-                txt = txt.split("</think>", 1)[1]
-            txt = txt.strip()
-            if txt.startswith("```"):
-                lines = txt.splitlines()[1:]
-                if lines and lines[-1].strip().startswith("```"):
-                    lines = lines[:-1]
-                txt = "\n".join(lines).strip()
-            if txt:
-                return txt
-        except Exception:
-            continue
-    return ""
+    results = []
+    dispatch({"single": (role, prompt, max_tokens)}, registry(),
+             lambda key, output, worker: results.append(output))
+    return results[0] if results else ""
 
 
 def planner_node(state: PoolState) -> PoolState:
@@ -111,89 +72,51 @@ def planner_node(state: PoolState) -> PoolState:
 
 def workers_node(state: PoolState) -> PoolState:
     os.makedirs(OUT_DIR, exist_ok=True)
-    queues = {
-        "colab": deque(),
-        "gpu": deque(),
-        "npu": deque(),
-    }
+    tasks = {}
     if not state.get("backend_ok", False):
         err_hint = f"\nPrevious error to fix: {state.get('errors', [])}" if state.get("errors") else ""
-        queues["colab"].append(("backend.py", f"Contract: {state.get('contract', '')}{err_hint}\nWrite a minimal Python stdlib http.server on port 5055 serving /api/health. Return ONLY raw Python code.", 1600))
+        tasks["backend.py"] = ("colab", f"Contract: {state.get('contract', '')}{err_hint}\nWrite a minimal Python stdlib http.server on port 5055 serving /api/health. Return ONLY raw Python code.", 1600)
     if not state.get("frontend_ok", False):
-        queues["gpu"].append(("index.html", f"Contract: {state.get('contract', '')}\nWrite a minimal HTML page fetching /api/health and linking styles.css. Return ONLY raw HTML.", 600))
-        queues["gpu"].append(("styles.css", "Write clean minimal CSS for a dark-mode health dashboard with green/red badges. Return ONLY raw CSS.", 300))
+        tasks["index.html"] = ("gpu", f"Contract: {state.get('contract', '')}\nWrite a minimal HTML page fetching /api/health and linking styles.css. Return ONLY raw HTML.", 600)
+        tasks["styles.css"] = ("gpu", "Write clean minimal CSS for a dark-mode health dashboard with green/red badges. Return ONLY raw CSS.", 300)
     if not state.get("qa_ok", False):
-        queues["npu"].append(("dummy_kpis.json", 'Return ONLY a valid JSON array of 3 objects with keys "ts" and "latency_ms".', 250))
-        queues["npu"].append(("README_QUICK.md", f"Write 4 concise bullet points documenting how to run: {state.get('goal', '')}", 220))
-        queues["npu"].append(("smoke_test.sh", "Write a 3-line bash script using curl -sf http://127.0.0.1:5055/api/health. Return ONLY raw bash.", 180))
+        tasks["dummy_kpis.json"] = ("npu", 'Return ONLY a valid JSON array of 3 objects with keys "ts" and "latency_ms".', 250)
+        tasks["README_QUICK.md"] = ("npu", f"Write 4 concise bullet points documenting how to run: {state.get('goal', '')}", 220)
+        tasks["smoke_test.sh"] = ("npu", "Write a 3-line bash script using curl -sf http://127.0.0.1:5055/api/health. Return ONLY raw bash.", 180)
 
-    lock = threading.Lock()
+    def save(name, output, worker):
+        atomic(Path(OUT_DIR) / name, output + "\n")
 
-    def pop_or_steal(role: str):
-        with lock:
-            if queues[role]:
-                return role, queues[role].popleft()
-            busiest = max((r for r in queues if r != role), key=lambda r: len(queues[r]), default=None)
-            if busiest and queues[busiest]:
-                return busiest, queues[busiest].pop()
-            return None, None
-
-    def worker_loop(role: str):
-        while True:
-            origin, item = pop_or_steal(role)
-            if item is None:
-                break
-            fname, prompt, max_toks = item
-            tag = f" (STOLEN from {origin.upper()})" if origin != role else ""
-            print(f"==> [LangGraph: {role.upper()}{tag}] Writing {fname}...", flush=True)
-            out = call_llm(role, prompt, max_tokens=max_toks)
-            with open(os.path.join(OUT_DIR, fname), "w", encoding="utf-8") as f:
-                f.write(out + "\n")
-
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        for j in [pool.submit(worker_loop, r) for r in ("colab", "gpu", "npu")]:
-            j.result()
-
+    state["missing"] = dispatch(tasks, registry(), save)
     persist_state(state)
     return state
 
 
 def validator_node(state: PoolState) -> PoolState:
+    """Static checks only. Generated programs must run in a separate sandbox."""
     errors = []
-    b_path = os.path.join(OUT_DIR, "backend.py")
-    f_path = os.path.join(OUT_DIR, "index.html")
-    q_path = os.path.join(OUT_DIR, "dummy_kpis.json")
-
-    try:
-        assert os.path.getsize(b_path) > 20
-        py_compile.compile(b_path, doraise=True)
-        proc = subprocess.Popen([sys.executable, b_path], cwd=OUT_DIR, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            time.sleep(1.5)
-            with urllib.request.urlopen("http://127.0.0.1:5055/api/health", timeout=3) as resp:
-                assert resp.status == 200
-        finally:
-            proc.terminate()
-            proc.wait(timeout=3)
-        state["backend_ok"] = True
-    except Exception as e:
-        state["backend_ok"] = False
-        errors.append(f"backend.py: {e}")
-
-    try:
-        assert os.path.getsize(f_path) > 20
-        state["frontend_ok"] = True
-    except Exception as e:
-        state["frontend_ok"] = False
-        errors.append(f"index.html: {e}")
-
-    try:
-        with open(q_path, "r", encoding="utf-8") as f:
-            json.load(f)
-        state["qa_ok"] = True
-    except Exception as e:
-        state["qa_ok"] = False
-        errors.append(f"dummy_kpis.json: {e}")
+    groups = {
+        "backend_ok": ["backend.py"],
+        "frontend_ok": ["index.html", "styles.css"],
+        "qa_ok": ["dummy_kpis.json", "README_QUICK.md", "smoke_test.sh"],
+    }
+    for flag, names in groups.items():
+        state[flag] = True
+        for name in names:
+            try:
+                if name in state.get("missing", []):
+                    raise ValueError("all workers unavailable")
+                content = (Path(OUT_DIR) / name).read_text(encoding="utf-8").strip()
+                if not content:
+                    raise ValueError("empty artifact")
+                if name == "backend.py":
+                    compile(content, name, "exec")
+                elif name == "dummy_kpis.json":
+                    if not isinstance(json.loads(content), list):
+                        raise ValueError("expected list")
+            except Exception as exc:
+                state[flag] = False
+                errors.append(f"{name}: {exc}")
 
     state["errors"] = errors
     if errors:
@@ -206,8 +129,7 @@ def validator_node(state: PoolState) -> PoolState:
 
 
 def clarify_node(state: PoolState) -> PoolState:
-    """Pick a random available LLM (colab, gpu, npu) to resolve errors/doubts before retrying."""
-    helper = random.choice(["colab", "gpu", "npu"])
+    helper = next(iter(registry()))
     print(f"==> [LangGraph: Clarify ({helper.upper()})] Resolving errors/doubts...", flush=True)
     advice = call_llm(
         helper,
@@ -263,4 +185,5 @@ if __name__ == "__main__":
         "errors": [],
         "summary": "",
     }
-    app.invoke(init_state)
+    result = app.invoke(init_state)
+    raise SystemExit(2 if result["errors"] else 0)

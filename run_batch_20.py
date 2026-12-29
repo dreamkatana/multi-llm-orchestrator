@@ -65,7 +65,7 @@ def main():
         "# Batch 20 Projects — LangGraph + Redis Metrics",
         f"- Total elapsed: {total_s:.1f}s",
         "",
-        "| # | Project | Overall | Backend (A100) | Frontend (GPU) | QA (NPU) | Retries | Time |",
+        "| # | Project | Overall | Backend (static) | Frontend (static) | QA (static) | Retries | Time |",
         "|---:|---|---|---:|---:|---:|---:|---:|",
         *summary_rows,
     ]

@@ -9,3 +9,10 @@ pool_output_lg/
 test_port_scanner/
 *.log
 .DS_Store
+
+.runs/
+batch_20_projects/
+.env.*
+!.env.example
+.kaggle/
+*.run.json

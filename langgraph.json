@@ -1,0 +1,6 @@
+{
+  "dependencies": ["."],
+  "graphs": {
+    "multi_llm_pool": "./langgraph_pool.py:build_graph"
+  }
+}

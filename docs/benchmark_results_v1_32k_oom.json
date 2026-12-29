@@ -1,0 +1,165 @@
+{
+  "live_endpoints": [
+    "colab",
+    "gpu",
+    "npu"
+  ],
+  "results": [
+    {
+      "mode": "Sequential (1 Worker: GPU)",
+      "num_tasks": 12,
+      "max_tokens": 160,
+      "work_stealing": false,
+      "wall_s": 141.34,
+      "total_tokens": 1920,
+      "agg_tok_s": 13.58,
+      "stolen_tasks": 0,
+      "by_worker": {
+        "gpu": {
+          "tasks": 12,
+          "tokens": 1920
+        }
+      }
+    },
+    {
+      "mode": "Partial Parallel (GPU+NPU)",
+      "num_tasks": 12,
+      "max_tokens": 160,
+      "work_stealing": false,
+      "wall_s": 86.93,
+      "total_tokens": 1464,
+      "agg_tok_s": 16.84,
+      "stolen_tasks": 0,
+      "by_worker": {
+        "gpu": {
+          "tasks": 6,
+          "tokens": 960
+        },
+        "npu": {
+          "tasks": 6,
+          "tokens": 504
+        }
+      }
+    },
+    {
+      "mode": "Full Parallel (No Stealing)",
+      "num_tasks": 12,
+      "max_tokens": 160,
+      "work_stealing": false,
+      "wall_s": 59.85,
+      "total_tokens": 1696,
+      "agg_tok_s": 28.34,
+      "stolen_tasks": 0,
+      "by_worker": {
+        "colab": {
+          "tasks": 4,
+          "tokens": 640
+        },
+        "gpu": {
+          "tasks": 4,
+          "tokens": 640
+        },
+        "npu": {
+          "tasks": 4,
+          "tokens": 416
+        }
+      }
+    },
+    {
+      "mode": "Full Parallel + Work-Stealing",
+      "num_tasks": 12,
+      "max_tokens": 160,
+      "work_stealing": true,
+      "wall_s": 41.95,
+      "total_tokens": 1696,
+      "agg_tok_s": 40.43,
+      "stolen_tasks": 2,
+      "by_worker": {
+        "colab": {
+          "tasks": 5,
+          "tokens": 800
+        },
+        "gpu": {
+          "tasks": 2,
+          "tokens": 320
+        },
+        "npu": {
+          "tasks": 5,
+          "tokens": 576
+        }
+      }
+    },
+    {
+      "mode": "30 Tasks (No Stealing, tok=160)",
+      "num_tasks": 30,
+      "max_tokens": 160,
+      "work_stealing": false,
+      "wall_s": 153.33,
+      "total_tokens": 4240,
+      "agg_tok_s": 27.65,
+      "stolen_tasks": 0,
+      "by_worker": {
+        "colab": {
+          "tasks": 10,
+          "tokens": 1600
+        },
+        "gpu": {
+          "tasks": 10,
+          "tokens": 1600
+        },
+        "npu": {
+          "tasks": 10,
+          "tokens": 1040
+        }
+      }
+    },
+    {
+      "mode": "30 Tasks (Work-Stealing, tok=160)",
+      "num_tasks": 30,
+      "max_tokens": 160,
+      "work_stealing": true,
+      "wall_s": 277.48,
+      "total_tokens": 2432,
+      "agg_tok_s": 8.76,
+      "stolen_tasks": 0,
+      "by_worker": {
+        "colab": {
+          "tasks": 8,
+          "tokens": 1280
+        },
+        "gpu": {
+          "tasks": 2,
+          "tokens": 320
+        },
+        "npu": {
+          "tasks": 8,
+          "tokens": 832
+        }
+      }
+    },
+    {
+      "mode": "30 Tasks (Work-Stealing, tok=320)",
+      "num_tasks": 30,
+      "max_tokens": 320,
+      "work_stealing": true,
+      "wall_s": 185.48,
+      "total_tokens": 6749,
+      "agg_tok_s": 36.39,
+      "stolen_tasks": 9,
+      "by_worker": {
+        "colab": {
+          "tasks": 12,
+          "tokens": 3840
+        },
+        "gpu": {
+          "tasks": 0,
+          "tokens": 0
+        },
+        "npu": {
+          "tasks": 17,
+          "tokens": 2909
+        }
+      }
+    }
+  ]
+}

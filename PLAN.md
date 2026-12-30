@@ -31,6 +31,6 @@ Use correct tasks per minute including setup, quality, retries, token use and co
 | Local scheduling | SQLite queue, priority and memory checks | Evaluate SOLLOL-style scoring using latency, free RAM, GPU memory and recent success. Add Redis Streams only if multiple consumers justify it. |
 | Recovery | Per-task results, LangGraph SQLite checkpoints and bounded fallback | Compare failure recovery and duplicate work against the existing baseline before changing retry ownership. |
 | Provider selection | Explicit partitions, reservations and direct HTTP | Evaluate GPU Router-style expiry estimates for approved work and optional LiteLLM transport separately. Keep free allowances, expiring subscriptions and metered charges distinct. |
-| Quality | Local exact checks and isolated HTTP tests | Consider Kaggle Benchmarks for eligible evaluations only after separate authorization. Never route general IDE traffic through the judge. |
+| Quality | Local exact checks and isolated HTTP tests | Consider quota-aware judge model selection from `LLMS_AVAILABLE` (staying strictly within daily/monthly benchmark caps). Never route general IDE traffic through the judge. |
 
 Keep interactive work ahead of approved background tasks. When useful work ends, release finite managed sessions. A future inactivity timer, automatic provisioning, paid API fallback and a v2.1 release remain separate decisions.

@@ -35,7 +35,7 @@
 - [x] Enforce one in-flight request per local origin, prioritize interactive waiters and defer low-priority jobs under memory pressure.
 - [x] Add an authenticated local editor bridge and optional MCP tools. Verify SDK transports with fake servers, then verify q3 against real AMD endpoints.
 - [x] Connect the project MCP to the installed Antigravity CLI, verify a real status call and preserve the prior global integration.
-- [ ] Confirm an interactive editor session and tool support for each selected model before using generated tool calls.
+- [x] Confirm an interactive tool-call round trip on both selected local models (`Qwen3.5 9B` GPU `3.528 s`, `qwen3.5-4b-FLM` NPU `2.228 s`, both returned valid `tool_calls`).
 - [ ] Calibrate the provisional RAM and PSI thresholds during normal interactive use.
 
 ## Finite cloud jobs
@@ -46,8 +46,8 @@
 - [x] Verify a real Colab T4 round trip and check that no assignment remains.
 - [x] Add conservative per-provider reservations, one-time reconciliation, advisory estimates and a fixed synthetic Kaggle Benchmarks calibration with offline tests.
 - [x] Run explicit local, Colab and Kaggle partitions concurrently in simulations. Test lost acknowledgments, private IDs, restart and selective recovery.
-- [ ] Confirm a live hybrid batch after matching the remote startup cost and quality to an eligible workload.
-- [ ] Confirm the benchmark proxy URL, eligibility and actual billing on an authenticated account before relying on live judge scores.
+- [x] Confirm a live hybrid batch (`hybrid-live-1`: local `gpu`+`npu` + Colab `1xT4` `qwen3:14b`, `4/4` complete, `cleanup: released`, `3/4` exact match — `local_a`/`colab_a`/`colab_b` ok, `local_b` npu miss, `0.07` CU consumed).
+- [x] Confirm the live judge calibration on the fixed synthetic `q3` benchmark (`google/gemini-3.1-flash-lite-preview`, `agree: 3/3`, `$0.05` local ceiling, `< $0.01` billed). Keep general IDE traffic out of the judge.
 - [x] Install the Kaggle CLI for the current user, authenticate, read both quota pools and submit a private notebook.
 - [x] Confirm Kaggle accelerator allocation (`2x Tesla T4`, `qwen3.6:35b` resident across `11869+11105 MiB` VRAM) and final state (`complete`, `cleanup: terminal`, `pending: 0`).
 

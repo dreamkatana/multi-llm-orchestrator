@@ -113,10 +113,12 @@ def kaggle_status(ref, call, timeout=20):
     return match[1]
 
 
-def wait_kaggle(ref, call, seconds, *, now=time.monotonic, sleep=time.sleep):
+def wait_kaggle(ref, call, seconds, *, now=time.monotonic, sleep=time.sleep, cancel=None):
     deadline = now() + seconds
     delay = 2
     while now() < deadline:
+        if cancel is not None and cancel.is_set():
+            raise ProviderError("Polling interrupted. Reconcile this job with collect")
         try:
             status = kaggle_status(ref, call, timeout=min(20, deadline - now()))
         except ProviderError as error:
@@ -125,7 +127,7 @@ def wait_kaggle(ref, call, seconds, *, now=time.monotonic, sleep=time.sleep):
         else:
             if status in ("COMPLETE", "ERROR", "CANCEL_ACKNOWLEDGED"):
                 return status
-        sleep(max(0, min(delay, deadline - now())))
+        (cancel.wait if cancel is not None else sleep)(max(0, min(delay, deadline - now())))
         delay = min(delay * 2, 20)
     raise ProviderError("Kaggle wait limit reached. Resume with collect")
 

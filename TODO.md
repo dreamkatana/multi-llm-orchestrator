@@ -33,6 +33,8 @@
 - [x] Test ambiguous submission, rate limits, interrupted execution, insufficient quota, failed cleanup, malformed results and both GPU layout decisions offline.
 - [x] Verify a real Colab T4 round trip and check that no assignment remains.
 - [x] Add conservative per-provider reservations, one-time reconciliation, advisory estimates and a fixed synthetic Kaggle Benchmarks calibration with offline tests.
+- [x] Run explicit local, Colab and Kaggle partitions concurrently in simulations. Test lost acknowledgments, private IDs, restart and selective recovery.
+- [ ] Confirm a live hybrid batch after matching the remote startup cost and quality to an eligible workload.
 - [ ] Confirm the benchmark proxy URL, eligibility and actual billing on an authenticated account before relying on live judge scores.
 - [ ] Authenticate the Kaggle CLI locally and confirm a private notebook run, actual accelerator allocation and final state. Do not count simulations as provider results.
 

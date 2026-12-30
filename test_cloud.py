@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import cloud
 import provider_cli
-from cloud_runtime import gpu_plan, ollama_chat, preload
+from cloud_runtime import gpu_plan, measure_chat, ollama_chat, preload
 from resilient_pool import Endpoint
 from provider_cli import ProviderError
 
@@ -249,6 +249,19 @@ class ManagedTests(unittest.TestCase):
             client.return_value.open.side_effect = [
                 io.BytesIO(b'{"done":true}'), io.BytesIO(b'{"models":[{"size":12,"size_vram":10}]}')]
             self.assertEqual(preload("127.0.0.1:11434", "test", lambda: 15)["vram"], 10)
+
+    def test_remote_start_checkpoint_precedes_timeout(self):
+        ep = Endpoint("http://127.0.0.1:11434/api/chat", "test", "", 15)
+        report = {"attempts": []}
+        states = []
+        def checkpoint():
+            states.append(report["attempts"][0]["state"])
+        with patch("cloud_runtime.ollama_chat", side_effect=TimeoutError()) as send:
+            with self.assertRaises(TimeoutError):
+                measure_chat(ep, "gpu_0", "prompt", 10, report, checkpoint, lambda: 4)
+        self.assertEqual(send.call_args.args[-1], 4)
+        self.assertEqual(states, ["started", "failed"])
+        self.assertNotIn('"prompt"', json.dumps(report))
 
     def test_gpu_capacity(self):
         self.assertEqual(gpu_plan([6000, 14913], 3, "compact"), [("1", "qwen3:4b")])

@@ -25,16 +25,32 @@ def read_tasks(path):
         if not isinstance(prompt, str) or not prompt.strip() or type(limit) != int or limit < 1:
             raise ValueError("Invalid prompt or token limit")
         role = preference(prompt, row.get("task_type"), row.get("worker"))
+        if role is not None and (not isinstance(role, str) or not role.replace("_", "").isalnum()):
+            raise ValueError("Invalid worker preference")
         tasks[key] = (role, prompt, limit)
     return tasks
+
+
+def saved_results(path, tasks):
+    results = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    if not isinstance(results, dict) or results.keys() - tasks.keys():
+        raise ValueError("Unexpected result IDs")
+    for row in results.values():
+        if (not isinstance(row, dict) or not isinstance(row.get("worker"), str)
+                or not row["worker"].strip() or not isinstance(row.get("answer"), str)
+                or not row["answer"].strip()):
+            raise ValueError("Empty or invalid saved result")
+    return results
 
 
 def run(folder, endpoints=None):
     import filelock
     with filelock.FileLock(str(folder / "run.lock"), timeout=0):
+        if (folder / "hybrid.json").exists() or (folder / "job.json").exists():
+            raise ValueError("Use the owning cloud or hybrid controller to resume this job")
         tasks = read_tasks(folder / "tasks.json")
         path = folder / "results.json"
-        done = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        done = saved_results(path, tasks)
         pending = {key: t for key, t in tasks.items() if key not in done}
 
         def save(key, answer, role):
@@ -65,7 +81,7 @@ def main():
     tasks = read_tasks(manifest)
     if args.status:
         path = folder / "results.json"
-        done = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        done = saved_results(path, tasks)
         print(f"{len(done)}/{len(tasks)} complete. Pending:", sorted(tasks.keys() - done.keys()))
         return 0
     if args.background:

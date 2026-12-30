@@ -70,6 +70,21 @@ WORKERS=gpu,npu python cloud.py local .runs/k1
 python batch.py .runs/k1 --status
 ```
 
+## Hybrid batches
+
+Partition a manifest by explicit ID before disclosing anything. This example only writes private files. Omit a provider flag to leave it inactive. The remaining IDs stay local even when a remote GPU is idle.
+
+```sh
+python hybrid.py prepare .runs/mixed benchmarks/v2/q3.json --colab q02 --kaggle q01 --owner YOUR_ACCOUNT
+python hybrid.py status .runs/mixed
+```
+
+Inspect both child folders and costs. Only the respective child scripts and the private Kaggle metadata are submitted. With approval, `WORKERS=gpu,npu python hybrid.py submit .runs/mixed --wait 240` starts the local work and the selected remote partitions concurrently. This can consume both providers' quotas. The wait applies to Kaggle polling. Keep the controller running. Colab is supervised in the foreground for Ctrl+C cleanup. On interruption, verify any remote assignments.
+
+Use `WORKERS=gpu,npu python hybrid.py resume .runs/mixed` to reconcile the same run. This never provisions new GPUs. A provider blocked at preflight or confirmed stopped can yield unfinished tasks to the local pool. An uncertain submission stays pending until reconciled. A provider without confirmed shutdown keeps the batch partial even with all answers collected. The root results preserve accepted answers by ID. Run `quality.py` on a synthetic batch to check correctness separately.
+
+Kaggle polling can stop before the kernel ends. Its CLI cannot cancel a granted job. Check the notebook and use `resume` after completion. For an interrupted Colab job, resume attempts collection and stops only the managed session. Use the individual job controls if operator review is necessary. A job that loses its final response can require a local retry after shutdown. The Ollama worker checkpoints request start and completion separately. An interrupted attempt with unknown success provides no evidence of a valid answer.
+
 ## Larger experiments
 
 Use `--profile compact` to validate the loopback Ollama path with Qwen3 4B on one GPU at 4K. Load time and reported GPU residency are collected separately. Use `--profile ollama` for one loopback-only process per usable GPU, each with a single active request and an 8192-token context. The first compatible T4 targets Qwen3 14B, the second targets 8B. Use `--profile split` for a separate experiment spreading a 32B model over two compatible GPUs. Device selection is heuristic. The worker verifies the Linux Ollama archive against its pinned SHA-256, needs zstd or package installation rights, and downloads model weights. Allow for installation, storage, network access and load time when setting an explicit budget. No Redis, API proxy, public tunnel or permanent daemon is involved.

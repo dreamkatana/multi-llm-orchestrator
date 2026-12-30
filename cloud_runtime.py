@@ -6,6 +6,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -119,6 +120,25 @@ def preload(host, model, remaining):
                 vram=resident["size_vram"])
 
 
+def measure_chat(ep, role, prompt, limit, report, checkpoint, remaining):
+    start = time.monotonic()
+    usage = {}
+    record = dict(worker=role, success=None, state="started")
+    report["attempts"].append(record)
+    checkpoint()
+    try:
+        answer = ollama_chat(ep, prompt, limit, usage, min(ep.timeout, remaining()))
+        record.update(success=True, state="answered")
+        return answer
+    except Exception as error:
+        record.update(success=False, state="failed", failure=type(error).__name__)
+        raise
+    finally:
+        record.update(input_tokens=usage.get("prompt_tokens"), output_tokens=usage.get("completion_tokens"),
+                      seconds=round(time.monotonic() - start, 3), load_ns=usage.get("load_ns"))
+        checkpoint()
+
+
 def ollama_batch(tasks, plans, save, report, checkpoint, remaining):
     processes = []
     endpoints = {}
@@ -176,17 +196,7 @@ def ollama_batch(tasks, plans, save, report, checkpoint, remaining):
             def request(ep, prompt, limit):
                 remaining()
                 role = next(k for k, v in endpoints.items() if v is ep)
-                usage = {}
-                t = time.monotonic()
-                ok = False
-                try:
-                    answer = ollama_chat(ep, prompt, limit, usage, min(ep.timeout, remaining()))
-                    ok = True
-                    return answer
-                finally:
-                    report["attempts"].append(dict(worker=role, success=ok,
-                        input_tokens=usage.get("prompt_tokens"), output_tokens=usage.get("completion_tokens"),
-                        seconds=round(time.monotonic() - t, 3), load_ns=usage.get("load_ns")))
+                return measure_chat(ep, role, prompt, limit, report, checkpoint, remaining)
 
             if endpoints:
                 report["stage"] = "inference"
@@ -209,17 +219,21 @@ def serve(tasks, job_id, provider, profile, seconds):
     started = time.monotonic()
     path = Path("/content" if provider == "colab" else "/kaggle/working") / "receipt.json"
     report = dict(protocol=1, job=job_id, results={}, models={}, attempts=[], errors=[], devices=[])
+    checkpoint_lock = threading.Lock()
+    # Leave room for setup, receipt collection and shutdown outside the worker.
+    budget = seconds - (45 if provider == "colab" else 10)
 
     def remaining():
-        left = seconds - (time.monotonic() - started)
+        left = budget - (time.monotonic() - started)
         if left <= 0:
             raise TimeoutError("Worker deadline")
         return left
 
     def checkpoint():
-        report["missing"] = sorted(tasks.keys() - report["results"].keys())
-        report["elapsed_s"] = round(time.monotonic() - started, 3)
-        atomic(path, json.dumps(report))
+        with checkpoint_lock:
+            report["missing"] = sorted(tasks.keys() - report["results"].keys())
+            report["elapsed_s"] = round(time.monotonic() - started, 3)
+            atomic(path, json.dumps(report))
 
     def save(key, answer, role):
         report["results"][key] = dict(worker=role, answer=answer)

@@ -14,7 +14,7 @@ from uuid import uuid4
 
 from filelock import FileLock, Timeout
 
-from batch import read_tasks
+from batch import read_tasks, saved_results
 from quota_ledger import Ledger
 from provider_cli import (ProviderError, cli, colab_sessions, download, kaggle_status,
                           kaggle_version, quota, stop_colab, wait_kaggle)
@@ -97,9 +97,7 @@ def merge(folder, receipt):
         accepted[key] = dict(worker=state["provider"] + "/" + entry["worker"], answer=entry["answer"])
     path = folder / "results.json"
     with FileLock(str(folder / "run.lock"), timeout=0):
-        local = read(path) if path.exists() else {}
-        if not isinstance(local, dict) or local.keys() - tasks.keys():
-            raise ProviderError("Unexpected saved results")
+        local = saved_results(path, tasks)
         duplicates = len(local.keys() & accepted.keys())
         for key, result in accepted.items():
             local.setdefault(key, result)
@@ -250,12 +248,12 @@ class Job:
             return "active" if self.name in colab_sessions(self.call) else "absent"
         return kaggle_status(self.ref, self.call)
 
-    def collect(self, wait=120):
+    def collect(self, wait=120, cancel=None):
         if self.state["phase"] == "prepared":
             raise ProviderError("Job never submitted")
         self.verify_inputs()
         if self.provider == "kaggle":
-            status = wait_kaggle(self.ref, self.call, wait)
+            status = wait_kaggle(self.ref, self.call, wait, cancel=cancel)
             self.update(remote_status=status, cleanup="terminal", stopped_at=time.time())
             self.release_budget()
             if status != "COMPLETE":
@@ -270,11 +268,13 @@ class Job:
 
     def fallback(self):
         """Explicit local recovery only. Never submit unresolved IDs to another provider."""
+        if self.state["cleanup"] not in ("released", "terminal"):
+            raise ProviderError("Confirm the remote job has stopped before local recovery")
         self.verify_inputs()
         with FileLock(str(self.folder / "run.lock"), timeout=0):
             tasks = read_tasks(self.folder / "tasks.json")
             path = self.folder / "results.json"
-            results = read(path) if path.exists() else {}
+            results = saved_results(path, tasks)
             pending = {key: task for key, task in tasks.items() if key not in results}
 
             def save(key, answer, role):
@@ -329,6 +329,8 @@ def main():
         args.action = "submit"
     if not args.folder.is_dir():
         parser.error("Unknown job folder")
+    if args.action in ("submit", "local") and (args.folder.resolve().parent / "hybrid.json").is_file():
+        parser.error("Use the owning hybrid controller to avoid duplicate work")
     with FileLock(str(args.folder / "cloud.lock"), timeout=0):
         job = Job(args.folder)
         print(job.ref, flush=True)

@@ -1,6 +1,6 @@
 # Multi-LLM Orchestrator · 2.0.0-alpha.1
 
-This branch adds a fault-tolerant scheduler, resumable background batches, and tools for preparing remote jobs. The [main branch](https://github.com/dreamkatana/multi-llm-orchestrator/tree/main) retains the original implementation. [Compare main and v2.0](https://github.com/dreamkatana/multi-llm-orchestrator/compare/main...v2.0).
+This experimental branch adds a fault-tolerant scheduler, local editor tools, resumable background batches and [finite cloud jobs](CLOUD_PROVIDERS.md#hybrid-batches) with explicit per-provider task selection. The [main branch](https://github.com/dreamkatana/multi-llm-orchestrator/tree/main) retains the original implementation. [Compare main and v2.0](https://github.com/dreamkatana/multi-llm-orchestrator/compare/main...v2.0).
 
 ## Run locally
 

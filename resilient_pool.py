@@ -157,7 +157,7 @@ def atomic(path, content):
         tmp.unlink(missing_ok=True)
 
 
-def dispatch(tasks, endpoints, save, request=complete, *, refill=None, verbose=True):
+def dispatch(tasks, endpoints, save, request=complete, *, refill=None, verbose=True, cancel=None):
     """tasks maps id to (preferred worker, prompt, token limit). Returns unresolved IDs."""
     pending = dict(tasks)
     busy = {}
@@ -166,7 +166,8 @@ def dispatch(tasks, endpoints, save, request=complete, *, refill=None, verbose=T
     started = time.monotonic()
     with ThreadPoolExecutor(max_workers=len(endpoints)) as executor:
         while pending or busy or refill is not None:
-            idle = [r for r in endpoints if r not in offline and r not in busy.values()]
+            stopping = cancel is not None and cancel.is_set()
+            idle = [] if stopping else [r for r in endpoints if r not in offline and r not in busy.values()]
             if refill is not None and idle:
                 # The durable source retains unacknowledged tasks until save commits.
                 pending = refill([f.task_id for f in busy] + list(rejected), len(idle))

@@ -10,4 +10,4 @@ Work on `v2.0-local-routing`. Reply to João in European Portuguese. Keep files,
 
 The project MCP is `multi-llm-orchestrator`. Use `local_status` for passive checks and `local_infer` for approved independent text tasks. The legacy global `local-ai-worker` can swap out the selected models. Leave it untouched. Conserve planner tokens by reading only relevant files and reporting concise changes.
 
-This handoff grants no permission to launch jobs, spend credits, restart benchmarks, publish, merge or implement v2.1.
+This handoff prioritizes **expiry-aware full utilization** across local GPU, local NPU, Colab CU and Kaggle GPU-h (only credentials and `.env` stay strictly local). It grants no permission to publish, merge or implement v2.1.

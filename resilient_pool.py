@@ -102,16 +102,18 @@ class CapacityError(RuntimeError):
     """Local admission was deferred before an HTTP request was made."""
 
 
-def complete(endpoint, prompt, limit, *, usage=None, opener=None, messages=None):
+def complete(endpoint, prompt, limit, *, usage=None, opener=None, messages=None, chat=None):
     headers = {"Content-Type": "application/json"}
     token = os.getenv(endpoint.key_env)
     if token:
         headers["Authorization"] = "Bearer " + token
     body = dict(model=endpoint.model, max_tokens=limit, temperature=0.1, stream=False,
                 messages=messages or [{"role": "user", "content": prompt}])
+    if chat is not None:
+        body.update(chat.options)
     if endpoint.backend == "litellm":
-        from lite_adapter import chat
-        data = chat(endpoint, body, token)
+        from lite_adapter import chat as lite_chat
+        data = lite_chat(endpoint, body, token)
     else:
         req = urllib.request.Request(endpoint.url, json.dumps(body).encode(), headers)
         try:
@@ -122,6 +124,8 @@ def complete(endpoint, prompt, limit, *, usage=None, opener=None, messages=None)
             raise
     if usage is not None and isinstance(data.get("usage"), dict):
         usage.update(data["usage"])
+    if chat is not None:
+        return chat.parse(data)
     answer = data["choices"][0]["message"]["content"] or ""
     if messages is not None:
         if not answer.strip():

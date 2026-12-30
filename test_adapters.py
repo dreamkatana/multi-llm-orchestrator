@@ -13,7 +13,8 @@ class TransportTests(unittest.TestCase):
     def test_bad_request_keeps_endpoint_alive(self):
         def send(ep, prompt, limit):
             if prompt == "bad":
-                raise HTTPError("", 400, "", {}, io.BytesIO())
+                with HTTPError("", 400, "", {}, io.BytesIO()) as error:
+                    raise error
             return "OK"
 
         tasks = {s: ("gpu", s, 5) for s in ("bad", "good")}
@@ -26,7 +27,8 @@ class TransportTests(unittest.TestCase):
     def test_failure_classes(self):
         for status, expected in [(401, "credentials"), (403, "credentials"), (422, "invalid_request"),
                                  (429, "rate_limit"), (500, "server"), (503, "server")]:
-            self.assertEqual(failure_kind(HTTPError("", status, "", {}, io.BytesIO())), expected)
+            with HTTPError("", status, "", {}, io.BytesIO()) as error:
+                self.assertEqual(failure_kind(error), expected)
 
     def test_direct_single_attempt(self):
         self.exercise("direct")

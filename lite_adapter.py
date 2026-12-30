@@ -16,6 +16,7 @@ def chat(endpoint, body, token):
     import litellm
     from openai import OpenAI
 
+    litellm.suppress_debug_info = True
     base = endpoint.url.removesuffix("/chat/completions")
     key = token or "loopback"
     with httpx.Client(timeout=endpoint.timeout, trust_env=False, follow_redirects=False) as http:
@@ -23,8 +24,8 @@ def chat(endpoint, body, token):
                         timeout=endpoint.timeout, max_retries=0)
         response = litellm.completion(
             model="openai/" + endpoint.model, api_base=base, api_key=key, client=client,
-            messages=body["messages"], max_tokens=body["max_tokens"],
-            temperature=body["temperature"], stream=False, timeout=endpoint.timeout,
+            **{name: value for name, value in body.items() if name != "model"},
+            timeout=endpoint.timeout,
             num_retries=0, max_retries=0, caching=False, fallbacks=[],
         )
         return response.model_dump()

@@ -28,7 +28,7 @@ def token_count(value):
 
 
 def metered_dispatch(tasks, endpoints, save, folder, *, refill=None, opener=None, messages=None,
-                     interactive=False, verbose=True):
+                     interactive=False, verbose=True, chat=None):
     """Record each HTTP attempt, including failed attempts before reassignment."""
     roles = {id(endpoint): name for name, endpoint in endpoints.items()}
     lock = threading.Lock()
@@ -45,7 +45,8 @@ def metered_dispatch(tasks, endpoints, save, folder, *, refill=None, opener=None
         success = False
         failure = None
         try:
-            answer = complete(endpoint, prompt, limit, usage=usage, opener=opener, messages=messages)
+            answer = complete(endpoint, prompt, limit, usage=usage, opener=opener,
+                              messages=messages, chat=chat)
             success = True
             return answer
         except Exception as exc:

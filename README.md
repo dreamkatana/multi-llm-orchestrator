@@ -79,6 +79,34 @@ All metered requests in a checkout share one slot per local port. An interactive
 - Set `POOL_COOLDOWN_SECONDS` to pause a failed local server across batches. The default 0 keeps immediate manual recovery available. Invalid inputs never put a server on cooldown.
 - On Linux the queue defers P3 and P4 below `POOL_MIN_AVAILABLE_MIB` (1536 by default) or above `POOL_MAX_PRESSURE` (5 percent memory PSI some, 10-second average). Missing readings do not trigger this deferral. These initial thresholds are tunable. The foreground drain reports remaining work with exit code 2. Watch mode rechecks after one second.
 
+## Editor clients
+
+The two local interfaces share the registered GPU/NPU workers, slot limits and private usage records. They never provision a cloud job. Start the model servers first. Neither interface executes generated code or tool calls. The client decides what to do with the returned text and may send it to its own model. Check the client's privacy settings and inspect tool requests before approving any action.
+
+### Cline
+
+Run `WORKERS=gpu,npu python ide_server.py` from the repository root. In [Cline's OpenAI Compatible settings](https://docs.cline.bot/provider-config/openai-compatible), set the base URL to `http://127.0.0.1:8765/v1`, use the private value in `.runs/ide/key` and choose model ID `auto`. The bridge generates a local key on first use and never prints it. Keep the key private. Ctrl+C stops the bridge. The model servers remain under your control.
+
+The loopback API supports authenticated `GET /v1/models` and `POST /v1/chat/completions`. The `gpu` and `npu` model IDs are soft preferences. To restrict routing, start with a single entry in `WORKERS`. The response header `X-Local-Worker` identifies the device. Text history, function calls and a single completion are supported. Images and arbitrary provider parameters are outside this subset. The limits are 512 KiB per request and 4096 requested output tokens. Fit the full history and output in the model's actual context window. SSE chunks are emitted after a complete answer so fallback cannot duplicate a partial answer.
+
+### Antigravity
+
+Install `requirements-optional.txt` into a separate virtual environment. Merge this entry into your [Antigravity MCP configuration](https://antigravity.google/docs/mcp/?tab=ide), replacing both absolute paths. Keep existing server entries. The editor starts the subprocess directly. The HTTP bridge is independent.
+
+```json
+{
+  "mcpServers": {
+    "local-inference": {
+      "command": "/absolute/path/to/venv/bin/python",
+      "args": ["/absolute/path/to/multi-llm-orchestrator/ide_mcp.py"],
+      "env": {"WORKERS": "gpu,npu"}
+    }
+  }
+}
+```
+
+`local_status` reads passive memory and health data. `local_infer` accepts a list of one to eight independent text prompts, a token limit and an optional worker preference. It returns answers and pending indices. The IDE retains responsibility for planning. Requests to its own planning model can still consume tokens. Local usage records omit prompt and answer text. Review them with `python usage.py .runs/ide`.
+
 ## Token accounting and metrics
 
 Each local batch or graph appends one private `usage.jsonl` record per completed HTTP attempt, including failures and retries. The log contains worker, model, elapsed seconds, success, reported token counts and estimated USD. It excludes prompts, answers, URLs and keys. Resume skips saved successes. An interrupted request may be missing from the log.

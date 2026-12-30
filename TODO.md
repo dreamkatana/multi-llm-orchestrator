@@ -22,6 +22,8 @@
 - [ ] Reconcile estimated and billed costs before reporting savings.
 - [x] Add an opt-in SQLite queue for approved local manifests, with priorities, deduplication, watch mode and crash recovery.
 - [x] Enforce one in-flight request per local origin, prioritize interactive waiters and defer low-priority jobs under memory pressure.
+- [x] Add an authenticated local editor bridge and optional MCP tools. Verify SDK transports with fake servers, then verify q3 against real AMD endpoints.
+- [ ] Confirm an interactive editor session and tool support for each selected model before using generated tool calls.
 - [ ] Calibrate the provisional RAM and PSI thresholds during normal interactive use.
 
 ## Finite cloud jobs

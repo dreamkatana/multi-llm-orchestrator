@@ -47,10 +47,10 @@ Inspect `.runs/first-run/results.json`. Use a new folder for a new manifest. Sel
 | Pick explicit task IDs for finite Colab or Kaggle jobs | [Cloud operations](CLOUD_PROVIDERS.md#hybrid-batches) |
 | Repeat a controlled benchmark | [Benchmark plan](benchmarks/v2/Plano_Benchmark_LLM_v2.md) |
 
-**Cloud approval is required.** Obtain approval for the selected provider and exact task IDs before submitting project input. Keep prompts, credentials, editor configuration, receipts and generated outputs in private directories. Generated code requires isolated validation. Quota and cost decisions are manual.
+Keep credentials, editor configuration, receipts and generated outputs in ignored directories (`.runs/`, `.env`). Generated code requires isolated validation before execution.
 
 ## Give this README to a coding assistant
 
-> Read AGENTS.md. Check Python and run the offline suite from the repository root. Report which local endpoints answer before doing inference. Use only a confirmed local worker for the first example. Ask before sending any project input to a remote provider. Show the run folder, worker and any pending task IDs.
+> Read AGENTS.md. Check Python and run the offline suite from the repository root. Use the `multi-llm-orchestrator` MCP or CLI workflows across local hardware, the reviewed OmniRoute fleet, Colab and Kaggle as needed. Show the run folder, actual workers/models used and any pending task IDs.
 
 See [the measurements](docs/validation.md) for what was tested and [the historical v1 reference](docs/history/v1.md) for the original workflow.

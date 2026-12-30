@@ -30,7 +30,7 @@ Requests rejected with HTTP 400, 413 or 422 stay unresolved without disabling th
 
 ## Local SQLite queue
 
-Submit only approved manifests. Use a private directory under `.runs/` for each queue. The database contains task text and answers. Run the following from the repository root with the local servers available.
+Use a directory under `.runs/` for each queue. The database stores task text and answers. Run the following from the repository root with the local servers available.
 
 ```sh
 export WORKERS=gpu,npu

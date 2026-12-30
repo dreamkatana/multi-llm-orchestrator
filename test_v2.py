@@ -55,7 +55,8 @@ class Tests(unittest.TestCase):
             state = graph.build_graph().invoke({"goal": "health"})
         self.assertIn("broken", self.calls)
         self.assertFalse(state["errors"])
-        self.assertEqual(len(list(self.path.iterdir())), 7)
+        self.assertTrue((self.path / "usage.jsonl").exists())
+        self.assertEqual(len(list(self.path.iterdir())), 8)
 
     def test_failure_after_peer_finishes(self):
         def request(worker, prompt, limit):

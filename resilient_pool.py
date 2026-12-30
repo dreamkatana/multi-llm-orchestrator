@@ -50,7 +50,7 @@ def registry():
     return endpoints
 
 
-def complete(endpoint, prompt, limit):
+def complete(endpoint, prompt, limit, *, usage=None):
     headers = {"Content-Type": "application/json"}
     token = os.getenv(endpoint.key_env)
     if token:
@@ -59,7 +59,10 @@ def complete(endpoint, prompt, limit):
                 messages=[{"role": "user", "content": prompt}])
     req = urllib.request.Request(endpoint.url, json.dumps(body).encode(), headers)
     with urllib.request.urlopen(req, timeout=endpoint.timeout) as response:
-        answer = json.load(response)["choices"][0]["message"]["content"]
+        data = json.load(response)
+    if usage is not None and isinstance(data.get("usage"), dict):
+        usage.update(data["usage"])
+    answer = data["choices"][0]["message"]["content"]
     answer = answer.split("</think>")[-1].strip()
     if answer.startswith("```"):
         lines = answer.splitlines()[1:]

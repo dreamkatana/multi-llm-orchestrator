@@ -40,9 +40,9 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(seen, {"a": "gpu", "b": "npu"})
 
     def test_local_planner_and_fallback(self):
-        def simulate(tasks, endpoints, save):
+        def simulate(tasks, endpoints, save, folder):
             return dispatch(tasks, endpoints, save, lambda ep, prompt, limit: ep)
-        with patch.object(graph, "dispatch", simulate):
+        with patch.object(graph, "metered_dispatch", simulate):
             for roles, expected in [(("npu", "gpu"), "gpu"), (("npu",), "npu"),
                                     (("gpu", "colab"), "colab")]:
                 with patch.object(graph, "registry", return_value={r: r for r in roles}):

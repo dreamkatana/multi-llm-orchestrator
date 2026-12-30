@@ -40,6 +40,22 @@ A batch item can declare `task_type`. The following example uses synthetic tasks
 - Preferences are soft. A free worker may take another worker's pending task. Restrict `WORKERS` to enforce placement or privacy boundaries. The result records the actual worker.
 - LangGraph prefers an enabled Colab endpoint for planning and backend work. In local mode it prefers the GPU for these steps and code, and the NPU for data and documentation. IDE requests only pass through these rules when the IDE invokes the project.
 
+## Token accounting and metrics
+
+Each local batch or graph appends one private `usage.jsonl` record per completed HTTP attempt, including failures and retries. The log contains worker, model, elapsed seconds, success, reported token counts and estimated USD. It excludes prompts, answers, URLs and keys. Resume skips saved successes. An interrupted request may be missing from the log.
+
+Set both `<WORKER>_INPUT_USD_PER_MILLION` and `<WORKER>_OUTPUT_USD_PER_MILLION` before inference for flat-rate estimates. Use zero only for known zero API fees. Missing prices or token counts leave the charge unknown. Change rates when switching models. This estimate excludes electricity, subscriptions, caching discounts and other billing adjustments.
+
+```sh
+python usage.py .runs/demo
+python usage.py pool_output_lg
+python metrics_page.py
+```
+
+The first two commands group records by worker and model. Token totals include reported values only. Check `incomplete_usage` and `unpriced` before interpreting `priced_usd`, which sums only priced attempts. Request seconds may overlap. Successful transport and nonempty output do not establish correctness. Savings require a comparable paid baseline.
+
+The [Actions workflow](.github/workflows/metrics.yml) runs offline tests after dependency installation and measures CPU routing without inference. Download the `routing-metrics` artifact for the standalone HTML page or open `build/metrics.html` after the last command above. Only reviewed synthetic aggregates and the CPU probe appear in the report. The v1 Pages dashboard stays independent.
+
 ## Historical v1 reference
 
 The measurements, hardware descriptions, and instructions below apply to the original release. The v1 reference scripts are `bench_matrix.py` and `worker_pool_demo.py`. For v2, follow the local setup above and use `batch.py` with the [v2 benchmark kit](benchmarks/v2/).

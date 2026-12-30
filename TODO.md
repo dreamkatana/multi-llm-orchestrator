@@ -17,6 +17,8 @@
 - [x] Report 38 completed legacy workload comparisons. The user stopped the campaign before the 320-token comparison.
 - [x] Screen Qwen2.5-Coder 7B against local baselines. See [PLAN.md](PLAN.md).
 - [x] Add local task routing to batch and LangGraph. Keep the Coder model excluded. Validate with simulated workers.
+- [x] Record per-attempt tokens, latency, failures and optional rate-based estimates. Add an Actions CPU probe and HTML report.
+- [ ] Reconcile estimated and billed costs before reporting savings.
 - [ ] Agree on eligible background work, capacity limits and remote shutdown controls before implementation.
 
 ## Fase 2 · trabalho futuro, fora da validação atual

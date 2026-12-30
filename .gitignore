@@ -16,3 +16,5 @@ batch_20_projects/
 !.env.example
 .kaggle/
 *.run.json
+usage.jsonl
+/build/metrics.html

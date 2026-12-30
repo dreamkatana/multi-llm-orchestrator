@@ -6,7 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from resilient_pool import atomic, dispatch, registry
+from resilient_pool import atomic, registry
+from usage import metered_dispatch
 from routing import preference
 
 
@@ -41,7 +42,7 @@ def run(folder):
             atomic(path, json.dumps(done, indent=2, ensure_ascii=False))
 
         if pending:
-            missing = dispatch(pending, registry(), save)
+            missing = metered_dispatch(pending, registry(), save, folder)
             if missing:
                 print("Unresolved:", missing, flush=True)
                 return 2

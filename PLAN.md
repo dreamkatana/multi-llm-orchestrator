@@ -12,6 +12,10 @@ Antigravity or Cline can direct work using their selected model. The Python coor
 
 Batch jobs accept an explicit worker, a task type, or a lightweight prompt heuristic in that order. The graph uses known artifact types. The existing dispatcher reserves preferred work before letting free workers take other pending jobs. No CPU model or arithmetic engine is running. See [routing behavior](README.md#local-routing).
 
+## Step 3 implemented
+
+Local batch and LangGraph requests record token usage and estimated API fees. Actions publishes a CPU probe and reviewed benchmark aggregates. Keep actual invoices and private workloads separate.
+
 ## Next experiments, pending approval
 
 1. Measure accepted tasks per minute, latency, input and output tokens, actual charges and retries. Estimate savings only against a measured baseline.

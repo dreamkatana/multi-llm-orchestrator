@@ -1,0 +1,31 @@
+name: Local routing and metrics
+on:
+  push:
+    branches: [v2.0-local-routing]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest -v
+      - name: Measure CPU routing and build report
+        run: python metrics_page.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: routing-metrics
+          path: build/metrics.html
+          if-no-files-found: error

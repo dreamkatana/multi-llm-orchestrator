@@ -9,7 +9,8 @@ import json
 import os
 from pathlib import Path
 from typing import TypedDict
-from resilient_pool import atomic, dispatch, registry
+from resilient_pool import atomic, registry
+from usage import metered_dispatch
 from routing import PREFERENCES
 
 from langgraph.graph import END, START, StateGraph
@@ -51,8 +52,8 @@ def call_llm(role: str, prompt: str, max_tokens: int = 900) -> str:
     endpoints = registry()
     if role == "colab" and role not in endpoints:
         role = PREFERENCES["planning"]
-    dispatch({"single": (role, prompt, max_tokens)}, endpoints,
-             lambda key, output, worker: results.append(output))
+    metered_dispatch({"single": (role, prompt, max_tokens)}, endpoints,
+             lambda key, output, worker: results.append(output), OUT_DIR)
     return results[0] if results else ""
 
 
@@ -93,7 +94,7 @@ def workers_node(state: PoolState) -> PoolState:
     def save(name, output, worker):
         atomic(Path(OUT_DIR) / name, output + "\n")
 
-    state["missing"] = dispatch(tasks, endpoints, save)
+    state["missing"] = metered_dispatch(tasks, endpoints, save, OUT_DIR)
     persist_state(state)
     return state
 

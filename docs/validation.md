@@ -1,0 +1,28 @@
+# Validation report
+
+The local, simulated and live measurements below use distinct workloads. Each row describes the workload being compared. The [v2 metrics page](https://dreamkatana.github.io/multi-llm-orchestrator/metrics.html) publishes reviewed aggregate data.
+
+| Workload | Execution | Accepted | Timing |
+|---|---|---:|---|
+| Local JSON matrix | Radeon 860M · Qwen3.5 9B | 360/360 | q30 median 48.31 s |
+| Local JSON matrix | XDNA 2 · Qwen3.5 4B FLM | 299/360 | q30 median 39.72 s |
+| Local JSON matrix | GPU + NPU | 360/360 | q30 median 34.49 s |
+| Capacity screen | Colab T4 · Qwen3 14B | 4/5 | 435.92 s including setup, 17.77 warm tok/s |
+| Capacity screen | Kaggle 2×T4 · Qwen3.6 35B | 4/5 | 559.15 s worker elapsed, 68.87 warm tok/s, excluding queue wait |
+| Hybrid q30 | Seven local and cloud workers | 27/30 | 22 gateway tasks in 12.0 s. Cloud timings measured separately |
+| Reviewed fleet q3 | GPU, NPU and Groq | 3/3 | Last answer in 2.83 s |
+| Gateway probes | NVIDIA Ultra and Bilibili | 1/1 each | 0.825 s for JSON and 1.376 s for translation |
+
+The local NPU misses in the controlled matrix were arithmetic. The capacity screen required three exact JSON matches, a scheduling response and an isolated HTTP check. Both cloud models passed the JSON and API cases and missed scheduling. The hybrid q30 run received all 30 responses. Both cloud partitions returned four exact matches each. The 22 gateway tasks accounted for the other 19 exact matches. The [historical v1 dashboard](https://dreamkatana.github.io/multi-llm-orchestrator/v1.html) covers a separate workload.
+
+## Practical documentation review
+
+The same public README and response rubric were submitted to Colab and Kaggle. Each worker was asked for the offline test command, first inference command, status command, resume command, cloud approval requirement and missing prerequisites. The ground truth was compared against the repository commands. The review did not execute model output. Raw answers and provider IDs remain private.
+
+<!-- README review results -->
+
+## Release verification
+
+The full optional-dependency suite passed 84 tests after moving them to `tests/` (9.27 s). The README command walkthrough in an isolated loopback fixture returned 3/3 responses, displayed zero pending tasks, and sent zero extra inference requests on resume. The historical dashboard remains byte-for-byte identical. The published GitHub Actions runner may skip cases that require optional packages.
+
+Costs and quota choices are manual. The report uses reported timings and token counts where present. It does not estimate savings or extrapolate from single requests. Start real work with a small manifest, preserve accepted outputs and evaluate larger batches using task-specific checks.

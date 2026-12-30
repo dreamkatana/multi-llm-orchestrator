@@ -42,6 +42,7 @@ def build():
     local = rows("local_summary.csv")
     ab = rows("legacy_summary.csv")
     cloud = rows("cloud_summary.csv")
+    fleet = rows("fleet_summary.csv")
     total = sum(int(r["gpu"]) + int(r["npu"]) for r in local)
     correct = sum(int(r["correct"]) for r in local)
     runs = sum(int(r["runs"]) for r in ab)
@@ -74,6 +75,10 @@ def build():
           f'{r["json_strict"]} / {r["scheduler"]} / {r["api_isolated"]}' if r["json_strict"] else "pending",
           r["elapsed_s"] or "—", r["warm_tps"] or "—",
           f'{r["input_tokens"]}/{r["output_tokens"]}' if r["input_tokens"] else "—") for r in cloud])
+    fleet_table = table(["Sample", "Model", "Result", "Correct", "Seconds", "Tokens (in/out)"],
+        [(r["suite"], r["model"], r["status"], f'{r["correct"]}/{r["total"]}',
+          r["seconds"] or "—", f'{r["input_tokens"]}/{r["output_tokens"]}'
+          if r["input_tokens"] else "—") for r in fleet])
     page = f"""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Local inference | Routing metrics</title>
@@ -93,6 +98,9 @@ th:first-child,td:first-child{{text-align:left}}th{{color:#9bc5ff}}tr:hover{{bac
 <h2>Remote capacity check · 5-case workload</h2>
 <p>Separate from the AMD matrix above. Elapsed times include install, pull and model load; warm throughput covers requests 2-5 only. Queue wait is excluded. Both runs passed q01-q03 (strict JSON) and the isolated HTTP check, and missed scheduler.</p>
 <section>{cloud_table}</section>
+<h2>Gateway and hybrid fleet checks</h2>
+<p>Correctness is measured against the case used in each sample. Single-request durations include gateway overhead. Token counts are provider reports. Charges and savings were not measured for these samples.</p>
+<section>{fleet_table}</section>
 <h2>AMD archive · 29 Dec 2026</h2>
 <p>Radeon 860M and XDNA 2 · Qwen3.5 9B and 4B · revision 5a4850f.
 The following measurements predate automatic routing and cost tracking. Billing and savings are unknown.</p>

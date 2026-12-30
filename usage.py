@@ -28,7 +28,7 @@ def token_count(value):
 
 
 def metered_dispatch(tasks, endpoints, save, folder, *, refill=None, opener=None, messages=None,
-                     interactive=False, verbose=True, chat=None, cancel=None):
+                     interactive=False, verbose=True, chat=None, cancel=None, eligible=None):
     """Record each HTTP attempt, including failed attempts before reassignment."""
     roles = {id(endpoint): name for name, endpoint in endpoints.items()}
     lock = threading.Lock()
@@ -72,7 +72,8 @@ def metered_dispatch(tasks, endpoints, save, folder, *, refill=None, opener=None
                 # A logging failure must never trigger a second inference.
                 print("Warning: usage record unavailable", file=sys.stderr)
 
-    return dispatch(tasks, endpoints, save, request, refill=refill, verbose=verbose, cancel=cancel)
+    return dispatch(tasks, endpoints, save, request, refill=refill, verbose=verbose,
+                    cancel=cancel, eligible=eligible)
 
 
 def summarize(path):

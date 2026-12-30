@@ -1,36 +1,30 @@
-# Arquitetura v2.0.0-alpha.1
+# Architecture
 
-## Caminhos executáveis
+The coordinator takes finite task manifests and returns durable answers. The repository also provides a local queue, an example LangGraph workflow and editor interfaces.
 
 ```mermaid
-flowchart TD
-    A["batch.py · manifesto imutável"] --> C["dispatch · coordenador"]
-    B["LangGraph · plano e artefactos"] --> C
-    C --> D["Endpoint preferido"]
-    C --> E["Outro worker livre"]
-    D -->|falha| F["Tarefa pendente"]
-    F --> C
-    D -->|sucesso| G["Gravação atómica"]
-    E -->|sucesso| G
-    G --> H["Resultados JSON do lote"]
-    G --> I["Ficheiros do grafo e validação"]
+flowchart LR
+    Client["CLI or editor"] --> Scheduler["CPU scheduler"]
+    Scheduler --> Local["Local GPU or NPU"]
+    Scheduler --> Gateway["Explicit OmniRoute models"]
+    Scheduler --> Jobs["Finite Colab and Kaggle jobs"]
+    Local --> Results["Results and validation"]
+    Gateway --> Results
+    Jobs --> Results
 ```
 
-O diagrama representa dois consumidores do mesmo módulo. Cada execução tem o seu coordenador. cloud.py gera uma cópia autónoma do coordenador para um lote separado. A submissão remota ainda não faz parte do grafo local.
+## Control and execution
 
-## Registo e execução
+- `resilient_pool.py` reads worker names from `WORKERS` and resolves their model, full OpenAI-compatible chat URL, optional credential and timeout. Environment variables override the repository's private `.env`. Direct HTTP supports loopback or remote HTTPS.
+- The scheduler reserves preferred work before idle workers can take other pending tasks. It can reassign a failed request to an available worker. A malformed request leaves other tasks eligible. The dispatcher rejects empty replies and bounds its attempts.
+- The optional [reviewed gateway mode](OMNIROUTE.md) passes explicit model identifiers to OmniRoute and restricts arithmetic to eligible devices. The local MCP and editor bridge use the local registry. Gateway auto routing is a separate choice.
+- [Hybrid jobs](CLOUD_PROVIDERS.md#hybrid-batches) give Colab and Kaggle only explicitly selected task IDs. Each partition records its intent and remote identity before collection. An uncertain reply can represent accepted work, so reconciliation uses that identity. Colab cleanup is supervised and Kaggle is checked for a terminal state.
 
-resilient_pool.registry lê WORKERS e, para cada nome, as variáveis PREFIX_API_URL, PREFIX_MODEL, PREFIX_API_KEY opcional e PREFIX_TIMEOUT em segundos. URL completa OpenAI Chat Completions, sem streaming. Apenas HTTP de loopback ou HTTPS remoto. O timeout de socket não estabelece um prazo absoluto para toda a operação. O ficheiro .env da raiz é carregado sem substituir o ambiente do processo. O endpoint Colab fica desativado se vazio. Para adicionar um quarto worker, configurar por exemplo EXTRA_API_URL e EXTRA_MODEL e acrescentar extra a WORKERS.
+## Persistence and validation
 
-dispatch atribui primeiro trabalho preferencial, depois permite que qualquer worker livre retire tarefas pendentes. Há um pedido por worker por ronda. O coordenador espera pelo primeiro resultado disponível. Em caso de erro exclui o worker até à próxima chamada de dispatch e recoloca a tarefa. Se todos falharem devolve os IDs em falta. Não há deteção de falhas de hardware fora dos pedidos HTTP. A reposição de um servidor é reconhecida na ronda seguinte.
+- `batch.py` writes `results.json` atomically and resumes the same immutable manifest. A lock prevents multiple controllers using one run folder. A crash between remote completion and persistence can still cause repeat work.
+- `task_queue.py` orders a private SQLite queue by priority, deduplicates unchanged tasks, and pauses lower-priority work under local memory pressure. Foreground requests get priority at the endpoint lock after the active request completes.
+- `langgraph_pool.py` demonstrates planning, generation, validation and bounded clarification. The optional SQLite checkpointer resumes graph work. Functional HTTP checks run in Bubblewrap on Linux when available. They have separate results from syntax checks.
+- Token and timing logs stay private. The public report reads only reviewed aggregates. Provider usage and release state are checked independently of answer quality.
 
-## Persistência e limites
-
-- batch.py aceita uma lista de objetos com id único, prompt, worker preferido opcional e max_tokens positivo opcional. O coordenador grava results.json por substituição atómica após cada sucesso. Em caso de indisponibilidade total termina com código 2 em primeiro plano. Na retoma salta IDs persistidos. Uma falha entre a resposta e a gravação pode repetir um pedido. Nunca reutilizar o mesmo diretório com prompts diferentes.
-- O processo em segundo plano fica separado do terminal. --status mostra progresso, não verifica se o processo está vivo. O código de saída do lançador não é o resultado do lote. Verificar worker.log e a contagem final.
-- langgraph_pool.py usa o mesmo escalonador para planner, geração e clarificação. Mantém estado JSON e cópia opcional no Redis local. Uma validação falhada permite uma nova ronda. O validador rejeita ficheiros em falta mesmo se houver versões antigas no disco. Compila Python sem o executar, verifica lista JSON e conteúdo não vazio. Testes funcionais isolados ainda estão pendentes.
-- O grafo usa um diretório global e uma chave Redis por defeito. Evitar grafos simultâneos no mesmo destino. A exclusão mútua do batch.py só abrange um diretório de lote. Vários lotes podem disputar o mesmo hardware.
-
-## Destino planeado
-
-Redis Streams privado com consumidores, confirmação após persistência, recuperação de tarefas abandonadas, IDs idempotentes e isolamento por projeto. Apenas o controlador local acede ao Redis. Os adaptadores cloud trocam manifestos e resultados. Um gestor de quotas decide se o tempo de espera, transferência e carregamento compensa o ganho de geração. O avaliador opcional recebe casos de benchmark autorizados e nunca bloqueia a entrega dos resultados locais.
+See [the contributor map](CONTRIBUTING.md#where-to-start) and [operating guide](docs/guides/operations.md).

@@ -66,8 +66,8 @@ def private_opener():
     return urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
 
 
-def local_registry():
-    endpoints = registry()
+def local_registry(workers=None):
+    endpoints = registry(workers)
     for role, ep in endpoints.items():
         if role not in ("gpu", "npu") or urlparse(ep.url).hostname not in ("127.0.0.1", "::1", "localhost"):
             raise ValueError("Select only local GPU/NPU endpoints")
@@ -157,7 +157,8 @@ def atomic(path, content):
         tmp.unlink(missing_ok=True)
 
 
-def dispatch(tasks, endpoints, save, request=complete, *, refill=None, verbose=True, cancel=None):
+def dispatch(tasks, endpoints, save, request=complete, *, refill=None, verbose=True, cancel=None,
+             eligible=None):
     """tasks maps id to (preferred worker, prompt, token limit). Returns unresolved IDs."""
     pending = dict(tasks)
     busy = {}
@@ -174,7 +175,8 @@ def dispatch(tasks, endpoints, save, request=complete, *, refill=None, verbose=T
             # Reserve preferred work first, then steal any unclaimed task.
             for steal in (False, True):
                 for role in idle.copy():
-                    key = next((k for k, t in pending.items() if steal or t[0] == role), None)
+                    key = next((k for k, t in pending.items()
+                                if (steal or t[0] == role) and (eligible is None or eligible(k, role))), None)
                     if key is None:
                         continue
                     _, prompt, limit = pending.pop(key)

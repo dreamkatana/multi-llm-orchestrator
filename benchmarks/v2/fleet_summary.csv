@@ -1,0 +1,15 @@
+suite,model,status,correct,total,seconds,input_tokens,output_tokens
+fleet-q30,groq/openai/gpt-oss-120b,measured,11,11,,1103,1032
+fleet-q30,codex/codex-auto-review,measured,4,4,,185,76
+fleet-q30,local-gpu/qwen3.5-9b,measured,2,2,,92,32
+fleet-q30,local-npu/qwen3.5-4b-FLM,measured,2,3,,129,72
+fleet-q30,gemini/gemini-3.8-flash,measured,0,2,,60,312
+fleet-q30,qwen3:14b (Colab),measured,4,4,,,
+fleet-q30,qwen3.6:35b (Kaggle),measured,4,4,,,
+synthetic JSON,nvidia/nvidia/nemotron-3-ultra-550b-a55b,accepted,1,1,0.825,33,92
+synthetic JSON,nvidia/nvidia/nemotron-3.5-lightning-30b-a3b,empty,0,1,5.325,33,256
+synthetic JSON,aihorde/koboldcpp/Apertus-v1.5-8B,HTTP 404,0,1,0.457,,
+synthetic translation,bilibili-index-translate/Index-Translate-35B-A3B,accepted,1,1,1.376,25,4
+fleet-q3,groq/openai/gpt-oss-120b,accepted,1,1,0.727,98,81
+fleet-q3,local-npu/qwen3.5-4b-FLM,accepted,1,1,1.936,38,11
+fleet-q3,local-gpu/qwen3.5-9b,accepted,1,1,2.834,49,20

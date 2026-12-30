@@ -1,7 +1,7 @@
 name: Local routing and metrics
 on:
   push:
-    branches: [v2.0-local-routing]
+    branches: [main, v2.0-local-routing]
   pull_request:
   workflow_dispatch:
 

@@ -11,7 +11,7 @@ import hybrid
 from provider_cli import ProviderError
 from quota_ledger import Ledger
 from resilient_pool import Endpoint
-from test_cloud import FakeCLI, OK
+from tests.test_cloud import FakeCLI, OK
 
 
 class HybridTests(unittest.TestCase):

@@ -20,7 +20,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def prepare(folder, manifest, selected, *, allow_pool=False, **options):
+def prepare(folder, manifest, selected, *, allow_pool=False, use_fleet=False, **options):
     source = manifest.read_text(encoding="utf-8")
     tasks = read_tasks(manifest)
     available = set(tasks)
@@ -35,7 +35,7 @@ def prepare(folder, manifest, selected, *, allow_pool=False, **options):
     folder.mkdir(mode=0o700, parents=True, exist_ok=False)
     atomic(folder / "tasks.json", source)
     plan = dict(phase="prepared", manifest=digest(folder / "tasks.json"),
-                allow_pool=bool(allow_pool), jobs={})
+                allow_pool=bool(allow_pool), use_fleet=bool(use_fleet), jobs={})
     for provider, subset in groups.items():
         # A child folder contains only this provider's authorized prompts.
         state = cloud.prepare(provider, folder / provider, subset, **options)
@@ -103,7 +103,8 @@ def run(folder, *, submit=False, wait=120, calls=None, ledger=None, endpoints=No
         if submit and (results or any(cloud.read(folder / k / "job.json")["phase"] != "prepared"
                                       for k in plan["jobs"])):
             raise ProviderError("Existing work detected. Review the job before submission")
-        if endpoints is None:
+        use_fleet = plan.get("use_fleet") is True and endpoints is None
+        if endpoints is None and not use_fleet:
             endpoints = registry() if plan.get("allow_pool") else local_registry()
         plan["phase"] = "running"
         cloud.write(folder / "hybrid.json", plan)
@@ -120,7 +121,11 @@ def run(folder, *, submit=False, wait=120, calls=None, ledger=None, endpoints=No
         def local_work(ids):
             pending = {key: task for key, task in tasks.items() if key in ids and key not in results}
             if pending:
-                metered_dispatch(pending, endpoints, save, folder, cancel=cancel)
+                if use_fleet:
+                    from fleet import fleet_dispatch
+                    fleet_dispatch(pending, save, folder, cancel=cancel)
+                else:
+                    metered_dispatch(pending, endpoints, save, folder, cancel=cancel)
 
         # Keep Colab on the main thread so Ctrl+C reaches its shutdown handler.
         with ThreadPoolExecutor(max_workers=2) as pool:
@@ -169,7 +174,9 @@ def main():
     setup.add_argument("--seconds", type=int, default=240)
     setup.add_argument("--max-units", type=float, default=0.25)
     setup.add_argument("--colab-gpu", choices=cloud.COLAB_GPUS, default="T4")
-    setup.add_argument("--allow-pool", action="store_true")
+    pool_modes = setup.add_mutually_exclusive_group()
+    pool_modes.add_argument("--allow-pool", action="store_true")
+    pool_modes.add_argument("--fleet", action="store_true")
     for action in ("submit", "resume", "status"):
         command = sub.add_parser(action)
         command.add_argument("folder", type=Path)
@@ -179,7 +186,7 @@ def main():
     folder = args.folder
     if args.action == "prepare":
         selected = {k: getattr(args, k) for k in cloud.PROVIDERS if getattr(args, k)}
-        prepare(folder, args.tasks, selected, allow_pool=args.allow_pool, owner=args.owner,
+        prepare(folder, args.tasks, selected, allow_pool=args.allow_pool, use_fleet=args.fleet, owner=args.owner,
                 profile=args.profile, seconds=args.seconds, max_units=args.max_units,
                 colab_gpu=args.colab_gpu)
     elif args.action != "status":

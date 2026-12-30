@@ -43,7 +43,7 @@ def saved_results(path, tasks):
     return results
 
 
-def run(folder, endpoints=None):
+def run(folder, endpoints=None, *, use_fleet=False):
     import filelock
     with filelock.FileLock(str(folder / "run.lock"), timeout=0):
         if (folder / "hybrid.json").exists() or (folder / "job.json").exists():
@@ -52,13 +52,23 @@ def run(folder, endpoints=None):
         path = folder / "results.json"
         done = saved_results(path, tasks)
         pending = {key: t for key, t in tasks.items() if key not in done}
+        mode = folder / "fleet.json"
+        use_fleet = use_fleet or mode.is_file()
+        if use_fleet and not mode.exists():
+            if done:
+                raise ValueError("Choose fleet mode before saving answers in a new batch")
+            atomic(mode, '{"pool": "reviewed"}\n')
 
         def save(key, answer, role):
             done[key] = dict(worker=role, answer=answer)
             atomic(path, json.dumps(done, indent=2, ensure_ascii=False))
 
         if pending:
-            missing = metered_dispatch(pending, endpoints if endpoints is not None else registry(), save, folder)
+            if use_fleet:
+                from fleet import fleet_dispatch
+                missing = fleet_dispatch(pending, save, folder)
+            else:
+                missing = metered_dispatch(pending, endpoints if endpoints is not None else registry(), save, folder)
             if missing:
                 print("Unresolved:", missing, flush=True)
                 return 2
@@ -71,6 +81,7 @@ def main():
     parser.add_argument("--tasks", type=Path, help="New run only")
     parser.add_argument("--background", action="store_true")
     parser.add_argument("--status", action="store_true")
+    parser.add_argument("--fleet", action="store_true", help="Use the reviewed local and free OmniRoute pool")
     args = parser.parse_args()
     folder = args.folder.resolve()
     manifest = folder / "tasks.json"
@@ -88,12 +99,15 @@ def main():
         options = (dict(creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
                    if os.name == "nt" else dict(start_new_session=True))
         with (folder / "worker.log").open("a", encoding="utf-8") as log:
-            child = subprocess.Popen([sys.executable, "-u", str(Path(__file__).resolve()), str(folder)],
+            command = [sys.executable, "-u", str(Path(__file__).resolve()), str(folder)]
+            if args.fleet:
+                command.append("--fleet")
+            child = subprocess.Popen(command,
                                      stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
                                      **options)
         print(f"PID {child.pid}, log {folder / 'worker.log'}")
         return 0
-    return run(folder)
+    return run(folder, use_fleet=args.fleet)
 
 
 if __name__ == "__main__":

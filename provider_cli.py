@@ -13,6 +13,10 @@ class ProviderError(RuntimeError):
     """Only operator-safe messages should cross the CLI boundary."""
 
 
+class AcceleratorRefused(ProviderError):
+    """CLI explicitly reports a rejected accelerator before allocation."""
+
+
 def cli(*args, timeout=30):
     if args[0] not in ("kaggle", "colab") or timeout <= 0:
         raise ProviderError("Invalid provider or expired deadline")
@@ -29,6 +33,8 @@ def cli(*args, timeout=30):
     if proc.returncode:
         # CLI failures can include credentials, VM URLs or private output.
         details = (proc.stderr + proc.stdout).lower()
+        if args[:2] == ("colab", "new") and "backend rejected accelerator" in details:
+            raise AcceleratorRefused("Colab rejected the requested accelerator")
         reason = "command failed"
         for pattern, label in [
             ("login|authenticate|credentials|oauth|401", "authentication required"),

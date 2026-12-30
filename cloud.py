@@ -16,14 +16,15 @@ from filelock import FileLock, Timeout
 
 from batch import read_tasks, saved_results
 from quota_ledger import Ledger
-from provider_cli import (ProviderError, cli, colab_sessions, download, kaggle_status,
+from provider_cli import (AcceleratorRefused, ProviderError, cli, colab_sessions, download, kaggle_status,
                           kaggle_version, quota, stop_colab, wait_kaggle)
 from resilient_pool import atomic, local_registry
 from usage import metered_dispatch
 
 ROOT = Path(__file__).resolve().parent
 PROVIDERS = ("colab", "kaggle")
-PROFILES = ("smoke", "compact", "ollama", "split")
+PROFILES = ("smoke", "compact", "ollama", "split", "capacity")
+COLAB_GPUS = ("T4", "L4", "G4", "A100", "H100")
 
 
 def render(tasks, job_id, provider, profile, seconds):
@@ -45,8 +46,9 @@ def read(path):
         raise ProviderError("Invalid job artifact") from None
 
 
-def prepare(provider, folder, tasks, *, profile="smoke", seconds=240, owner=None, max_units=0.25):
-    if provider not in PROVIDERS or profile not in PROFILES:
+def prepare(provider, folder, tasks, *, profile="smoke", seconds=240, owner=None, max_units=0.25,
+            colab_gpu="T4"):
+    if provider not in PROVIDERS or profile not in PROFILES or colab_gpu not in COLAB_GPUS:
         raise ValueError("Invalid provider or profile")
     if not tasks or not 60 <= seconds <= 7200 or not 0 < max_units <= 100:
         raise ValueError("Set a finite task, time and compute budget")
@@ -71,7 +73,7 @@ def prepare(provider, folder, tasks, *, profile="smoke", seconds=240, owner=None
         files.append("kernel-metadata.json")
     hashes = {name: hashlib.sha256((folder / name).read_bytes()).hexdigest() for name in files}
     state = dict(job=job_id, provider=provider, ref=ref, profile=profile, seconds=seconds,
-                 max_units=max_units, phase="prepared", hashes=hashes, pending=list(tasks),
+                 max_units=max_units, colab_gpu=colab_gpu, phase="prepared", hashes=hashes, pending=list(tasks),
                  created_at=time.time(), version=None, cleanup="not_started")
     write(folder / "job.json", state)
     return state
@@ -148,6 +150,9 @@ class Job:
     def preflight(self):
         self.verify_inputs()
         s = self.state
+        if (s.get("colab_gpu", "T4") not in COLAB_GPUS or not 60 <= s["seconds"] <= 7200
+                or not 0 < s["max_units"] <= 100):
+            raise ProviderError("Invalid allocation or budget")
         if self.provider == "kaggle":
             if self.ref.startswith("owner-required/"):
                 raise ProviderError("Set --owner before preparing a live job")
@@ -192,7 +197,8 @@ class Job:
         deadline = time.monotonic() + s["seconds"]
         created = False
         try:
-            self.call("colab", "new", "-s", self.name, "--gpu", "T4", timeout=min(75, s["seconds"]))
+            self.call("colab", "new", "-s", self.name, "--gpu", s.get("colab_gpu", "T4"),
+                      timeout=min(75, s["seconds"]))
             created = True
             self.update(phase="running", submitted_at=time.time())
             active = quota("colab", self.call)
@@ -214,10 +220,17 @@ class Job:
             except ProviderError:
                 self.update(execution_uncertain=True)
             self.collect()
+        except AcceleratorRefused:
+            self.update(phase="rejected")
+            raise
         finally:
             # Even a failed assignment may have reached the service.
             if created or self.name in colab_sessions(self.call):
                 self.stop()
+            elif self.state["phase"] == "rejected" and not quota("colab", self.call)["active"]:
+                self.update(cleanup="released", stopped_at=time.time())
+                if self.ledger is not None:
+                    self.ledger.close(self.name, actual=0)
             else:
                 self.update(cleanup="verify_assignments")
 
@@ -309,6 +322,8 @@ def main():
         sub.add_argument("--profile", choices=PROFILES, default="smoke")
         sub.add_argument("--seconds", type=int, default=240)
         sub.add_argument("--max-units", type=float, default=0.25)
+        if provider == "colab":
+            sub.add_argument("--colab-gpu", choices=COLAB_GPUS, default="T4")
         sub.add_argument("--submit", action="store_true")
     for action in ("submit", "status", "collect", "stop", "local"):
         sub = commands.add_parser(action)
@@ -322,7 +337,8 @@ def main():
         return 0
     if args.action in PROVIDERS:
         prepare(args.action, args.folder, read_tasks(args.tasks), profile=args.profile,
-                owner=args.owner, seconds=args.seconds, max_units=args.max_units)
+                owner=args.owner, seconds=args.seconds, max_units=args.max_units,
+                colab_gpu=getattr(args, "colab_gpu", "T4"))
         if not args.submit:
             print("Prepared only:", args.folder)
             return 0
@@ -346,7 +362,7 @@ def main():
             job.fallback()
         print("Phase:", job.state["phase"], "cleanup:", job.state["cleanup"],
               "pending:", len(job.state["pending"]))
-        if job.state["phase"] in ("partial", "failed"):
+        if job.state["phase"] in ("partial", "failed", "rejected"):
             return 2
     return 0
 

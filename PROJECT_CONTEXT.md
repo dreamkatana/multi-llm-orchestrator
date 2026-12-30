@@ -1,4 +1,15 @@
-# Antigravity and Codex handoff · 2026-12-29
+# Antigravity and Codex handoff · 2026-12-30
+
+Paused at 08:19 UTC. The supervised Colab T4 run used Qwen3 14B in GPU memory. The five-case run took 435.92 s including setup, with three exact JSON matches, one incorrect scheduling answer and an API that passed isolated HTTP validation. Warm generation was 17.77 tokens/s across the final four requests. No Colab session remains. The private Kaggle job was still queued and local polling stopped. The latest status and Gemini conversation reference are in the private handoff.
+
+See [PLAN.md](PLAN.md) for current decisions. The private local handoff under `.runs/advance/` tracks live job state separately from public documentation. Query the actual CLI before performing any lifecycle action.
+
+- The new workspace MCP exposes `local_status` and `local_infer`. The real Antigravity CLI successfully invoked the status tool. The older global plugin selects different models. Keep it independent of this project's routing.
+- The GPU-only launcher reproduces the local Vulkan settings at 4K with reasoning off. The legacy full-stack shell script can change the NPU model. The real system service is `lemond.service`. A status response describes the configured models and passive health, not proof of an active inference server.
+- Local direct HTTP and LiteLLM both scored 3/3 on the NPU. The single samples took 3.60 and 5.84 seconds, including SDK initialization. Keep direct HTTP as the default. The real local editor transports scored 3/3 across the HTTP client and MCP SDK.
+- A CUDA probe on Colab T4 with Qwen2.5 1.5B returned three responses, one correct after formatting cleanup. Selective GPU repair reached 3/3. Short cold Ollama runs reached inference without saved answers. Always distinguish startup, completed responses and accepted answers. See [cloud operations](CLOUD_PROVIDERS.md).
+
+## Local benchmark · 2026-12-29
 
 Use [PLAN.md](PLAN.md) for current priorities. The earlier notes below describe the starting point. Branch v2.0 at 5a4850f preserves the Python reference from 71d29aac. Keep private logs under the ignored `.runs/benchmark/` directory.
 

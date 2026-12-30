@@ -41,6 +41,7 @@ def build():
     ms = probe()
     local = rows("local_summary.csv")
     ab = rows("legacy_summary.csv")
+    cloud = rows("cloud_summary.csv")
     total = sum(int(r["gpu"]) + int(r["npu"]) for r in local)
     correct = sum(int(r["correct"]) for r in local)
     runs = sum(int(r["runs"]) for r in ab)
@@ -53,6 +54,8 @@ def build():
 **Local NPU sample** · 119 input + 51 output tokens on 3 synthetic requests, zero API fees at configured local rates.
 
 **AMD hardware archive** · 1,019 / 1,080 exact JSON matches. 38 separate legacy workload batches. No billing data was collected in these archived runs.
+
+**Remote capacity check (5-case workload)** · Colab 1×T4 (`qwen3:14b`): 4/5 passed (435.92 s elapsed incl. setup, 17.77 tok/s warm). Kaggle 2×T4 (`qwen3.6:35b`): 4/5 passed (559.15 s elapsed incl. setup, 68.87 tok/s warm, queue wait excluded, 0.16 GPU-h consumed).
 """
     if "GITHUB_STEP_SUMMARY" in os.environ:
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
@@ -64,6 +67,13 @@ def build():
     ab_table = table(["Tasks", "Worker", "Version", "Runs", "Median s", "Tokens/s", "At limit"],
         [(r["tasks"], r["mode"], r["version"], r["runs"], r["median_seconds"],
           r["median_tps"], r["truncated"]) for r in ab])
+    cloud_table = table(
+        ["Provider", "Accelerator", "Model", "Status", "Passed", "Checks (JSON/Sched/API)", "Elapsed s", "Warm tok/s", "Tokens (in/out)"],
+        [(r["provider"], r["accelerator"], r["model"], r["status"],
+          f'{r["correct"]}/{r["total_tasks"]}' if r["correct"] else "unmeasured",
+          f'{r["json_strict"]} / {r["scheduler"]} / {r["api_isolated"]}' if r["json_strict"] else "pending",
+          r["elapsed_s"] or "—", r["warm_tps"] or "—",
+          f'{r["input_tokens"]}/{r["output_tokens"]}' if r["input_tokens"] else "—") for r in cloud])
     page = f"""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Local inference | Routing metrics</title>
@@ -80,6 +90,9 @@ th:first-child,td:first-child{{text-align:left}}th{{color:#9bc5ff}}tr:hover{{bac
 <p>Median of 101 passes on this runner. Worker hints removed. 10 GPU and 20 NPU preferences. No inference calls.</p></article>
 <h2>Token accounting · 30 Dec 2026</h2>
 <p>Local NPU · Qwen3.5 4B · q3 · 3 completed attempts · 119 input and 51 output tokens · 3.61 s. Configured API fees were $0. Electricity and avoided spend were not measured.</p>
+<h2>Remote capacity check · 5-case workload</h2>
+<p>Separate from the AMD matrix above. Elapsed times include install, pull and model load; warm throughput covers requests 2-5 only. Queue wait is excluded. Both runs passed q01-q03 (strict JSON) and the isolated HTTP check, and missed scheduler.</p>
+<section>{cloud_table}</section>
 <h2>AMD archive · 29 Dec 2026</h2>
 <p>Radeon 860M and XDNA 2 · Qwen3.5 9B and 4B · revision 5a4850f.
 The following measurements predate automatic routing and cost tracking. Billing and savings are unknown.</p>

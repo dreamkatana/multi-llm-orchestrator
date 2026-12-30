@@ -18,3 +18,4 @@ batch_20_projects/
 *.run.json
 usage.jsonl
 /build/metrics.html
+/.agents/mcp_config.json

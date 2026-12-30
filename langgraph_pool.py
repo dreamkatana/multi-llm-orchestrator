@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
-"""
-LangGraph + Redis Multi-Hardware Orchestrator (Colab A100 + Local GPU + Local NPU).
-Implements a stateful, self-healing graph:
-  planner -> workers (backend, frontend, qa) -> validator -> [fix loop or aggregator]
-Persists Shared State to Redis (127.0.0.1:6379) when available, with JSON fallback.
-"""
+"""Artifact workflow with optional local LangGraph checkpoints and HTTP validation."""
+import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,6 +10,7 @@ from resilient_pool import atomic, registry
 from usage import metered_dispatch
 from routing import PREFERENCES
 
+from filelock import FileLock
 from langgraph.graph import END, START, StateGraph
 
 try:
@@ -35,14 +33,14 @@ class PoolState(TypedDict):
 
 
 def persist_state(state: PoolState):
-    """Save state to Redis (if active) and local JSON mirror."""
-    os.makedirs(OUT_DIR, exist_ok=True)
-    with open(os.path.join(OUT_DIR, "state.json"), "w", encoding="utf-8") as f:
-        json.dump(state, f, indent=2)
-    if redis is not None:
+    """Keep local results independent of the optional local Redis mirror."""
+    os.makedirs(OUT_DIR, mode=0o700, exist_ok=True)
+    atomic(Path(OUT_DIR) / "state.json", json.dumps(state, indent=2))
+    if redis is not None and os.getenv("REDIS_STATE_MIRROR") == "1":
         try:
-            r = redis.Redis(host="127.0.0.1", port=6379, socket_connect_timeout=1, socket_timeout=1)
-            r.set("langgraph:pool:state", json.dumps(state))
+            key = hashlib.sha256(os.fsencode(Path(OUT_DIR).resolve())).hexdigest()[:16]
+            with redis.Redis(host="127.0.0.1", port=6379, socket_connect_timeout=1, socket_timeout=1) as r:
+                r.set("langgraph:pool:state:" + key, json.dumps(state))
         except Exception:
             pass
 
@@ -91,10 +89,24 @@ def workers_node(state: PoolState) -> PoolState:
         tasks["README_QUICK.md"] = (PREFERENCES["documentation"], f"Write 4 concise bullet points documenting how to run: {state.get('goal', '')}", 220)
         tasks["smoke_test.sh"] = (PREFERENCES["code"], "Write a 3-line bash script using curl -sf http://127.0.0.1:5055/api/health. Return ONLY raw bash.", 180)
 
+    root = Path(OUT_DIR)
+    progress = root / "artifacts.json"
+    durable = (root / "checkpoints.sqlite3").is_file()
+    accepted = json.loads(progress.read_text()) if durable and progress.exists() else {}
+    def fingerprint(name, output):
+        data = (tasks[name], state.get("retries", 0), output)
+        return hashlib.sha256(json.dumps(data).encode()).hexdigest()
+
     def save(name, output, worker):
         atomic(Path(OUT_DIR) / name, output + "\n")
+        if durable:
+            accepted[name] = fingerprint(name, output + "\n")
+            atomic(progress, json.dumps(accepted))
 
-    state["missing"] = metered_dispatch(tasks, endpoints, save, OUT_DIR)
+    pending = {name: task for name, task in tasks.items()
+               if name not in accepted or not (root / name).is_file()
+               or accepted[name] != fingerprint(name, (root / name).read_text(encoding="utf-8"))}
+    state["missing"] = metered_dispatch(pending, endpoints, save, OUT_DIR) if pending else []
     persist_state(state)
     return state
 
@@ -130,7 +142,7 @@ def validator_node(state: PoolState) -> PoolState:
         state["retries"] += 1
         print(f"==> [LangGraph: Validator] FAIL (retry {state['retries']}/2): {errors}", flush=True)
     else:
-        print("==> [LangGraph: Validator] ALL PASSED!", flush=True)
+        print("==> [LangGraph: Validator] Static checks passed", flush=True)
     persist_state(state)
     return state
 
@@ -157,13 +169,13 @@ def route_after_validation(state: PoolState) -> str:
 
 
 def aggregator_node(state: PoolState) -> PoolState:
-    state["summary"] = f"Completed: backend={state['backend_ok']}, frontend={state['frontend_ok']}, qa={state['qa_ok']}"
+    state["summary"] = f"Static checks: backend={state['backend_ok']}, frontend={state['frontend_ok']}, qa={state['qa_ok']}"
     persist_state(state)
     print(f"==> [LangGraph: Aggregator] {state['summary']}", flush=True)
     return state
 
 
-def build_graph():
+def build_graph(checkpointer=None, *, interrupt_after=None):
     g = StateGraph(PoolState)
     g.add_node("planner", planner_node)
     g.add_node("workers", workers_node)
@@ -176,21 +188,66 @@ def build_graph():
     g.add_conditional_edges("validator", route_after_validation, {"clarify": "clarify", "aggregator": "aggregator"})
     g.add_edge("clarify", "workers")
     g.add_edge("aggregator", END)
-    return g.compile()
+    return g.compile(checkpointer=checkpointer, interrupt_after=interrupt_after)
+
+
+def persistent_run(folder, goal, resume=False, *, interrupt_after=None):
+    """One graph per private directory. Only resume a trusted local checkpoint."""
+    from langgraph.checkpoint.sqlite import SqliteSaver
+
+    global OUT_DIR
+    old_dir = OUT_DIR
+    database = folder / "checkpoints.sqlite3"
+    if resume:
+        if goal or not database.is_file():
+            raise ValueError("Resume requires an existing checkpoint and no new goal")
+    else:
+        folder.mkdir(parents=True, mode=0o700, exist_ok=False)
+    config = {"configurable": {"thread_id": "artifacts"}}
+    with FileLock(folder / "graph.lock", timeout=0), SqliteSaver.from_conn_string(str(database)) as ck:
+        OUT_DIR = str(folder)
+        try:
+            app = build_graph(ck, interrupt_after=interrupt_after)
+            if resume:
+                snapshot = app.get_state(config)
+                if not snapshot.values:
+                    raise ValueError("No previous workflow state")
+                if not snapshot.next:
+                    return snapshot.values
+            return app.invoke(None if resume else {"goal": goal}, config)
+        finally:
+            OUT_DIR = old_dir
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("goal", nargs="*")
+    parser.add_argument("--run-dir", type=Path)
+    parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--functional", action="store_true")
+    args = parser.parse_args()
+    goal = " ".join(args.goal).strip()
+    if args.resume and (not args.run_dir or goal):
+        parser.error("Use --resume with --run-dir and no new goal")
+    if args.run_dir:
+        try:
+            result = persistent_run(args.run_dir, goal, args.resume)
+        except ImportError:
+            parser.error("Install the optional LangGraph SQLite checkpointer")
+    else:
+        result = build_graph().invoke({"goal": goal})
+    print(result["summary"])
+    if result["errors"]:
+        return 2
+    if args.functional:
+        from functional import check
+        folder = args.run_dir or Path(OUT_DIR)
+        status = check(folder / "backend.py")
+        atomic(folder / "functional.json", json.dumps({"http": status}))
+        print("Isolated HTTP check:", status)
+        return 0 if status == "passed" else 2
+    return 0
 
 
 if __name__ == "__main__":
-    goal = " ".join(sys.argv[1:]).strip() or "Build a Python health API + HTML dashboard + dummy KPIs"
-    app = build_graph()
-    init_state: PoolState = {
-        "goal": goal,
-        "contract": "",
-        "backend_ok": False,
-        "frontend_ok": False,
-        "qa_ok": False,
-        "retries": 0,
-        "errors": [],
-        "summary": "",
-    }
-    result = app.invoke(init_state)
-    raise SystemExit(2 if result["errors"] else 0)
+    raise SystemExit(main())

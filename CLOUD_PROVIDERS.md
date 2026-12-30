@@ -92,3 +92,17 @@ Use `--profile compact` to validate the loopback Ollama path with Qwen3 4B on on
 ## Quality checks on the synthetic kit
 
 Use `python quality.py .runs/c1 q3` to distinguish exact JSON, correct answers after Markdown cleanup, incorrect answers and outstanding IDs. The evaluator checks the original manifest against the reference kit. For selective repair, use `WORKERS=gpu python quality.py .runs/c1 q3 --recover-to .runs/c1-repaired`. This creates a separate batch, copies only accepted responses and asks local workers to solve the remainder. It never gives them reference answers or executes returned code.
+
+## Capacity Profile and Colab Accelerator Selection
+
+The CLI keeps `--profile smoke` as the conservative default. For separately approved production-style batches, explicitly pass `--profile capacity` (and optionally `--colab-gpu` on Colab):
+
+```bash
+python3 cloud.py colab .runs/job-name tasks.json --profile capacity --colab-gpu T4 --seconds 780 --max-units 0.4
+python3 cloud.py kaggle .runs/job-name tasks.json --profile capacity --owner YOUR_OWNER --seconds 900 --max-units 0.25
+```
+
+- Supported `--colab-gpu` values: `T4`, `L4`, `G4`, `A100`, `H100`.
+- `gpu_plan()` selects the largest validated model supported by the free VRAM reported on the actual allocation (`gpt-oss:120b` >= 73 GiB, `qwen3-coder-next:q4_K_M` >= 57 GiB, `qwen3.6:35b` >= 26.5 GiB or split 2x >= 13.5 GiB, `qwen3.6:27b` >= 21 GiB, `qwen3:14b` >= 14 GiB).
+- If Colab explicitly refuses an accelerator (`HTTP 400`), `cloud.py` marks `phase="rejected"` and releases the ledger reservation with `actual=0` only after confirming zero active sessions.
+- Preload uses up to 300 s (`OLLAMA_LOAD_TIMEOUT=5m`) and records `load_ns`, `eval_ns`, and `done_reason` per request.

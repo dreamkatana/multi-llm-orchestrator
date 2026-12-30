@@ -40,7 +40,7 @@ def prepare(folder, manifest, selected, **options):
         state = cloud.prepare(provider, folder / provider, subset, **options)
         plan["jobs"][provider] = dict(id=state["job"], ids=list(subset),
                                       hashes=state["hashes"], seconds=state["seconds"],
-                                      max_units=state["max_units"])
+                                      max_units=state["max_units"], colab_gpu=state["colab_gpu"])
     cloud.write(folder / "hybrid.json", plan)
 
 
@@ -58,6 +58,7 @@ def validate(folder, plan):
         subset = {key: tasks[key] for key in part["ids"]}
         if (job.provider != provider or job.name != part["id"]
                 or any(job.state[k] != part[k] for k in ("hashes", "seconds", "max_units"))
+                or job.state.get("colab_gpu", "T4") != part.get("colab_gpu", "T4")
                 or subset != read_tasks(job.folder / "tasks.json")):
             raise ProviderError("Changed job or approval boundary")
         available.difference_update(subset)
@@ -165,6 +166,7 @@ def main():
     setup.add_argument("--profile", choices=cloud.PROFILES, default="smoke")
     setup.add_argument("--seconds", type=int, default=240)
     setup.add_argument("--max-units", type=float, default=0.25)
+    setup.add_argument("--colab-gpu", choices=cloud.COLAB_GPUS, default="T4")
     for action in ("submit", "resume", "status"):
         command = sub.add_parser(action)
         command.add_argument("folder", type=Path)
@@ -175,7 +177,7 @@ def main():
     if args.action == "prepare":
         selected = {k: getattr(args, k) for k in cloud.PROVIDERS if getattr(args, k)}
         prepare(folder, args.tasks, selected, owner=args.owner, profile=args.profile,
-                seconds=args.seconds, max_units=args.max_units)
+                seconds=args.seconds, max_units=args.max_units, colab_gpu=args.colab_gpu)
     elif args.action != "status":
         run(folder, submit=args.action == "submit", wait=args.wait)
     state = cloud.read(folder / "hybrid.json")

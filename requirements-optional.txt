@@ -3,3 +3,4 @@
 litellm==1.116.0
 kaggle==2.2.6
 mcp==1.30.0
+langgraph-checkpoint-sqlite==3.2.0

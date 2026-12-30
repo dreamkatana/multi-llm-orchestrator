@@ -169,3 +169,16 @@ Open the Studio UI URL printed in the terminal and submit a `goal` (e.g., `"Crea
 python3 bench_matrix.py
 ```
 Results are saved to `docs/benchmark_results.json` and visualized in `docs/index.html`.
+
+### 5. Artifact Graph Checkpoints and Isolated HTTP Check (`langgraph_pool.py`)
+With optional `langgraph-checkpoint-sqlite` installed (`requirements-optional.txt`), the workflow can persist SQLite checkpoints in a private folder and resume without repeating already-committed artifacts:
+
+```bash
+python3 langgraph_pool.py --run-dir .runs/graph-1 --functional "Build a Python health API"
+python3 langgraph_pool.py --run-dir .runs/graph-1 --resume --functional
+```
+
+- `--run-dir DIR` stores `checkpoints.sqlite3`, `artifacts.json` (SHA-256 progress fingerprints), `state.json`, and `graph.lock` to prevent concurrent runs on the same folder.
+- `--resume` continues from the saved checkpoint and accepts no new goal.
+- `--functional` runs the isolated Bubblewrap HTTP check on `backend.py` (`functional.py`) and writes `functional.json`. Generated code is never executed on the host when isolation is unavailable.
+- Optional Redis mirroring is disabled by default; set `REDIS_STATE_MIRROR=1` to mirror state under a hashed per-directory key.

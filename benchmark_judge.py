@@ -38,7 +38,9 @@ def proxy(path, model):
         expires = datetime.fromisoformat(expiry[:-1] if expiry.endswith("+00:00Z") else expiry)
         allowed = {m.strip() for m in values["LLMS_AVAILABLE"].split(",")}
         parts = urlsplit(url)
-        valid = (parts.scheme == "https" and parts.hostname and parts.hostname.endswith(".kaggle.com")
+        allowed_host = parts.hostname and (parts.hostname.endswith(".kaggle.com")
+                                           or parts.hostname == "mp-staging.kaggle.net")
+        valid = (parts.scheme == "https" and allowed_host
                  and parts.port in (None, 443) and parts.username is None and not parts.query
                  and not parts.fragment and re.fullmatch(r"[a-zA-Z0-9._/-]*", parts.path)
                  and ".." not in parts.path)
@@ -75,6 +77,9 @@ def judge(path, model, run_id, max_usd, *, ledger=None, call=cli, opener=None):
                 or any(type(v) is not bool for v in labels.values())):
             raise ValueError("Invalid labels")
         return {"agree": sum(labels[k] == v for k, v in expected.items()), "total": len(labels)}
+    except urllib.error.HTTPError as error:
+        error.close()
+        raise ProviderError(f"Judge HTTP {error.code}. No retry. Local results unchanged") from None
     except Exception:
         raise ProviderError("Judge unavailable or invalid response. No retry. Local results unchanged") from None
     finally:

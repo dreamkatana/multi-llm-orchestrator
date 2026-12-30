@@ -1,0 +1,3 @@
+provider,accelerator,model,profile,status,complete,total_tasks,correct,json_strict,scheduler,api_isolated,elapsed_s,worker_s,input_tokens,output_tokens,warm_tps,notes
+colab,1xT4,qwen3:14b,capacity,complete,5,5,4,3/3,miss,passed,435.92,424.867,395,318,17.77,Warm generation across requests 2-5; first response after load took 87.91 s
+kaggle,2xT4 (split),qwen3.6:35b,capacity,complete,5,5,4,3/3,miss,passed,559.145,559.145,375,324,68.87,"Resident 22.5 GB VRAM (11869+11105 MiB); install 41.6s, pull 199.8s, load 204.0s; first response 92.12 s; 0.16 GPU-h consumed; queue wait excluded"

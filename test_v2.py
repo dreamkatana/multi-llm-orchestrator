@@ -58,6 +58,13 @@ class Tests(unittest.TestCase):
         self.assertTrue((self.path / "usage.jsonl").exists())
         self.assertEqual(len(list(self.path.iterdir())), 8)
 
+    def test_graph_cli(self):
+        source = Path("langgraph_pool.py").resolve()
+        with patch.object(graph, "OUT_DIR", str(self.path)), patch.object(graph, "redis", None), patch(
+                "sys.argv", [str(source), "test"]):
+            self.assertEqual(graph.main(), 0)
+        self.assertIn("Static checks", json.loads((self.path / "state.json").read_text())["summary"])
+
     def test_failure_after_peer_finishes(self):
         def request(worker, prompt, limit):
             if worker == "gpu":

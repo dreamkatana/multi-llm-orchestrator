@@ -48,11 +48,15 @@ class CalibrationTests(unittest.TestCase):
         self.assertEqual(self.ledger.entries()[0]["active"], 0)
 
     def test_eligibility(self):
+        self.configure("mp-staging.kaggle.net")
+        self.assertEqual(benchmark_judge.proxy(self.env, "example/model")[0],
+                         "https://mp-staging.kaggle.net/openapi/chat/completions")
         with self.assertRaises(ProviderError):
             self.evaluate("unsupported")
         with self.assertRaises(ProviderError):
             self.evaluate(cost=6)
         for host, minutes in [("user@proxy.kaggle.com", 5), ("kaggle.com.example.org", 5),
+                              ("unverified.kaggle.net", 5),
                               ("proxy.kaggle.com", -1)]:
             self.configure(host, minutes)
             with self.assertRaises(ProviderError):

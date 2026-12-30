@@ -113,6 +113,20 @@ class ManagedTests(unittest.TestCase):
         self.assertFalse(self.fake.sessions)
         self.assertFalse(any("exec" in a for a in self.fake.calls))
 
+    def test_explicit_refusal_releases_only_after_empty_session_check(self):
+        cloud.prepare("colab", self.folder, TASKS, colab_gpu="H100")
+        ledger = cloud.Ledger(self.folder / "ledger")
+        def refused(*args, **kwargs):
+            if args[1] == "new":
+                raise provider_cli.AcceleratorRefused("rejected")
+            return self.fake(*args, **kwargs)
+        job = cloud.Job(self.folder, refused, ledger)
+        with self.assertRaises(provider_cli.AcceleratorRefused):
+            job.submit()
+        self.assertEqual(job.state["phase"], "rejected")
+        self.assertEqual(job.state["cleanup"], "released")
+        self.assertEqual(ledger.entries()[0]["confirmed"], 0)
+
     def test_no_quota_or_busy(self):
         job = self.prepare()
         self.fake.units = 0
@@ -264,9 +278,25 @@ class ManagedTests(unittest.TestCase):
         self.assertNotIn('"prompt"', json.dumps(report))
 
     def test_gpu_capacity(self):
+        self.assertEqual(gpu_plan([80000],5,"capacity"),[("0","gpt-oss:120b")])
+        self.assertEqual(gpu_plan([40000],5,"capacity"),[("0","qwen3.6:35b")])
+        self.assertEqual(gpu_plan([14913,14913],5,"capacity"),[("0,1","qwen3.6:35b")])
+        self.assertEqual(gpu_plan([23010],5,"capacity"),[("0","qwen3.6:27b")])
+        self.assertEqual(gpu_plan([10000],5,"capacity"),[])
         self.assertEqual(gpu_plan([6000, 14913], 3, "compact"), [("1", "qwen3:4b")])
         self.assertEqual(gpu_plan([15000,15000],2,"ollama"),
                          [("0","qwen3:14b"),("1","qwen3:8b")])
         self.assertEqual(gpu_plan([200,15000],1,"ollama"), [("1","qwen3:14b")])
         self.assertEqual(gpu_plan([15000,5000],1,"split"),[])
         self.assertEqual(gpu_plan([15000,15000],1,"split"),[("0,1","qwen3:32b")])
+
+    def test_explicit_large_gpu_still_checks_burn_rate(self):
+        cloud.prepare("colab", self.folder, TASKS, profile="capacity", colab_gpu="H100",
+                      seconds=900, max_units=5)
+        job = cloud.Job(self.folder, self.fake)
+        self.fake.rate = 21
+        with self.assertRaises(ProviderError):
+            job.submit()
+        self.assertTrue(any("H100" in args for args in self.fake.calls))
+        self.assertFalse(any("exec" in args for args in self.fake.calls))
+        self.assertFalse(self.fake.sessions)

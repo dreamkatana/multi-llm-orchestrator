@@ -1,4 +1,15 @@
-# Lista de trabalho
+# Work list
+
+## Pause and handoff · 2026-12-30 08:19 UTC
+
+- [x] Stop local collection at João's request. Colab has zero active assignments. Preserve the pending Kaggle reservation.
+- [x] On resumption, checked the existing private Kaggle job (`cloud-k2`), collected all 5/5 responses, verified 2×T4 + `qwen3.6:35b` residency (`22.5 GB` VRAM), scored 4/5 in isolated sandbox (`68.87 tok/s` warm, `0.16` GPU-h consumed) and closed the reservation (`active: 0`).
+- [x] Test the T4 capacity profile with Qwen3 14B. Five responses, four accepted including the isolated HTTP check. The scheduling case failed.
+- [x] Verify the graph CLI, native SQLite checkpoints, mid-node recovery and Bubblewrap HTTP checks. All 78 offline tests passed with optional dependencies.
+- [x] Add [Gemini handoff instructions](GEMINI.md) and the [next-session sequence](PLAN.md#next-session).
+- [x] Update the v2 Actions report via `metrics_page.py` and reviewed aggregates (`benchmarks/v2/cloud_summary.csv` -> `build/metrics.html`) with both Colab 1×T4 and Kaggle 2×T4 verified results. Preserved `docs/index.html` and the v1 JSON archive.
+- [x] Review the uncommitted changes and document checkpoint (`langgraph_pool.py` `--run-dir`/`--resume`/`--functional`) and capacity options (`cloud.py` `--profile capacity`/`--colab-gpu`) before release. Left live judge calibration paused.
+- [x] Update the private handoff and this checklist after each authorized step.
 
 ## Fase 1
 
@@ -23,6 +34,7 @@
 - [x] Add an opt-in SQLite queue for approved local manifests, with priorities, deduplication, watch mode and crash recovery.
 - [x] Enforce one in-flight request per local origin, prioritize interactive waiters and defer low-priority jobs under memory pressure.
 - [x] Add an authenticated local editor bridge and optional MCP tools. Verify SDK transports with fake servers, then verify q3 against real AMD endpoints.
+- [x] Connect the project MCP to the installed Antigravity CLI, verify a real status call and preserve the prior global integration.
 - [ ] Confirm an interactive editor session and tool support for each selected model before using generated tool calls.
 - [ ] Calibrate the provisional RAM and PSI thresholds during normal interactive use.
 
@@ -36,11 +48,11 @@
 - [x] Run explicit local, Colab and Kaggle partitions concurrently in simulations. Test lost acknowledgments, private IDs, restart and selective recovery.
 - [ ] Confirm a live hybrid batch after matching the remote startup cost and quality to an eligible workload.
 - [ ] Confirm the benchmark proxy URL, eligibility and actual billing on an authenticated account before relying on live judge scores.
-- [ ] Authenticate the Kaggle CLI locally and confirm a private notebook run, actual accelerator allocation and final state. Do not count simulations as provider results.
+- [x] Install the Kaggle CLI for the current user, authenticate, read both quota pools and submit a private notebook.
+- [x] Confirm Kaggle accelerator allocation (`2x Tesla T4`, `qwen3.6:35b` resident across `11869+11105 MiB` VRAM) and final state (`complete`, `cleanup: terminal`, `pending: 0`).
 
 ## Fases seguintes
 
-- [ ] Isolar o teste funcional HTTP e distinguir validação sintática de sucesso funcional no relatório.
 - [ ] Redis Streams opcional, registo de saúde, limites de concorrência e retoma automática do serviço local.
 - [ ] Migrar bench_matrix.py e worker_pool_demo.py para o registo comum preservando a referência v1.
 - [ ] Atualizar dashboard com resultados reais, executar matriz de falhas e rever diff antes de merge.

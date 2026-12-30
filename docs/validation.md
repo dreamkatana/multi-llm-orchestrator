@@ -19,7 +19,15 @@ The local NPU misses in the controlled matrix were arithmetic. The capacity scre
 
 The same public README and response rubric were submitted to Colab and Kaggle. Each worker was asked for the offline test command, first inference command, status command, resume command, cloud approval requirement and missing prerequisites. The ground truth was compared against the repository commands. The review did not execute model output. Raw answers and provider IDs remain private.
 
-<!-- README review results -->
+| Worker and version | Correct operational fields | Input/output tokens | Request | End to end |
+|---|---:|---:|---:|---:|
+| Colab T4 · Qwen3 14B · initial README | 1/5 exact | 852/155 | 94.33 s | 401.76 s through release |
+| AMD NPU · Qwen3.5 4B FLM · initial README | 3/5 exact | 864/237 | 11.39 s |  |
+| AMD NPU · Qwen3.5 4B FLM · revised README | 5/5 exact | 919/193 | 9.27 s | 20.7 s for the two sequential NPU requests |
+
+The five exact fields were the offline test command, first inference command, status command, resume command and cloud approval. Prerequisite remarks were reviewed qualitatively. The Colab model selected the wrong offline command, omitted the worker prefix twice and answered that cloud approval was unnecessary. The same-model NPU comparison improved from three exact fields to five after the revision. The final README also includes a Python version check and an explicit local GPU endpoint check. This was a small onboarding check with one generation per version and device.
+
+<!-- Kaggle review result -->
 
 ## Release verification
 

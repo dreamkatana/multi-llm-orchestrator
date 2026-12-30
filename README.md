@@ -6,30 +6,35 @@ Run independent LLM tasks across local hardware and approved cloud providers. Th
 
 ## Start locally on Linux
 
-You need Python 3.11 or later and Git. The tests use simulated inference endpoints. To run real inference, bring up at least one local OpenAI-compatible server.
+You need Python 3.11 or later and Git. Run all commands from the repository root. Start a local OpenAI-compatible server only when you are ready for real inference.
 
 ```bash
 git clone https://github.com/dreamkatana/multi-llm-orchestrator.git
 cd multi-llm-orchestrator
 python3 -m venv .venv
 source .venv/bin/activate
+python --version
 python -m pip install -r requirements.txt
-python -m unittest -v
 ```
 
+**Offline tests.** Run `python -m unittest -v`. The suite uses simulated inference endpoints.
+
 Defaults match the reference AMD setup below. For other servers, export the complete URL and model identifier using [the example settings](.env.example). Select only the workers you have running.
+
+For the default GPU server, check the loopback model list with `curl --fail http://127.0.0.1:8088/v1/models`. An HTTP success confirms that the endpoint responds. Run the example below to exercise inference. See the [operating guide](docs/guides/operations.md) for the launcher and editor setup.
 
 | Worker | Default chat endpoint | Default model ID |
 |---|---|---|
 | GPU | `http://127.0.0.1:8088/v1/chat/completions` | `qwen3.5-9b` |
 | NPU | `http://127.0.0.1:13305/api/v1/chat/completions` | `qwen3.5-4b-FLM` |
 
-```bash
-WORKERS=gpu python batch.py .runs/first-run --tasks tasks.example.json
-python batch.py .runs/first-run --status
-```
+| Action | Command |
+|---|---|
+| First real inference with the GPU | `WORKERS=gpu python batch.py .runs/first-run --tasks tasks.example.json` |
+| Check progress | `python batch.py .runs/first-run --status` |
+| Resume the same manifest | `WORKERS=gpu python batch.py .runs/first-run` |
 
-Inspect `.runs/first-run/results.json`. To finish a partial run, repeat the first command without `--tasks`. Use a new folder for a new manifest. Select `WORKERS=npu` for NPU alone or `WORKERS=gpu,npu` for both.
+Inspect `.runs/first-run/results.json`. Use a new folder for a new manifest. Select `WORKERS=npu` for NPU alone or `WORKERS=gpu,npu` for both.
 
 ## Choose a workflow
 
@@ -42,7 +47,7 @@ Inspect `.runs/first-run/results.json`. To finish a partial run, repeat the firs
 | Pick explicit task IDs for finite Colab or Kaggle jobs | [Cloud operations](CLOUD_PROVIDERS.md#hybrid-batches) |
 | Repeat a controlled benchmark | [Benchmark plan](benchmarks/v2/Plano_Benchmark_LLM_v2.md) |
 
-Keep prompts, credentials, editor configuration, receipts and generated outputs in private directories. For cloud work, review the exact task IDs before submitting. Generated code requires isolated validation. Quota and cost decisions are currently manual.
+**Cloud approval is required.** Obtain approval for the selected provider and exact task IDs before submitting project input. Keep prompts, credentials, editor configuration, receipts and generated outputs in private directories. Generated code requires isolated validation. Quota and cost decisions are manual.
 
 ## Give this README to a coding assistant
 

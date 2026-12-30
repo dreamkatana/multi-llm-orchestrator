@@ -138,7 +138,16 @@ class EditorTests(unittest.TestCase):
                     {"messages": []}, {"messages": [{"role": "user", "content": [{"type": "image_url"}]}]},
                     {"tools": ["unknown"]}, {"stream": "yes"}]:
             self.assertEqual(self.request(dict(REQUEST, **bad))[0], 400)
-        self.assertEqual(self.request(dict(REQUEST, padding="x" * MAX_BODY))[0], 413)
+        # Send just the headers. The server may reject and close the socket
+        # before a client has finished uploading an oversized request body.
+        with closing(http.client.HTTPConnection("127.0.0.1", self.service.server_port, timeout=5)) as conn:
+            conn.request("POST", "/v1/chat/completions", headers={
+                "Content-Type": "application/json",
+                "Authorization": "Bearer " + self.service.key,
+                "Content-Length": str(MAX_BODY + 1),
+            })
+            with conn.getresponse() as reply:
+                self.assertEqual(reply.status, 413)
         self.assertFalse(self.worker.calls)
 
     def test_remote_endpoint_rejected(self):

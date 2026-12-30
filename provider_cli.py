@@ -3,6 +3,7 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -21,7 +22,10 @@ def cli(*args, timeout=30):
     if args[0] not in ("kaggle", "colab") or timeout <= 0:
         raise ProviderError("Invalid provider or expired deadline")
     sibling = Path(sys.executable).with_name(args[0])
-    default = str(sibling) if sibling.is_file() else args[0]
+    user_local = Path.home() / ".local" / "bin" / args[0]
+    default = (str(sibling) if sibling.is_file() else
+               args[0] if shutil.which(args[0]) else
+               str(user_local) if user_local.is_file() else args[0])
     command = [os.getenv(args[0].upper() + "_CLI", default), *args[1:]]
     try:
         proc = subprocess.run(command, capture_output=True, text=True, timeout=timeout,

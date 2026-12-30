@@ -63,7 +63,7 @@ All metered requests in a checkout share one slot per local port. An interactive
 
 ## Editor clients
 
-The two local interfaces share the registered GPU/NPU workers, slot limits and private usage records. They never provision a cloud job. Start the model servers first. Neither interface executes generated code or tool calls. The client decides what to do with the returned text and may send it to its own model. Check the client's privacy settings and inspect tool requests before approving any action.
+The loopback HTTP bridge (`ide_server.py`) uses only the registered local GPU/NPU workers and never provisions a cloud job. The workspace MCP (`ide_mcp.py`) shares the same local slot limits and private usage records, keeps `local_infer` strictly local, and additionally exposes `fleet_infer` plus two-step supervised hybrid job tools (`hybrid_infer`, `job_status`, `job_stop`). Start the local model servers first. Neither interface executes generated code or tool calls. The client decides what to do with the returned text and may send it to its own model. Check the client's privacy settings and inspect tool requests before approving any action.
 
 ### Cline
 
@@ -87,7 +87,9 @@ Install `../../requirements-optional.txt` into a separate virtual environment. M
 }
 ```
 
-`local_status` reads passive memory and health data. `local_infer` accepts a list of one to eight independent text prompts, a token limit and an optional worker preference. It returns answers and pending indices. The IDE retains responsibility for planning. Requests to its own planning model can still consume tokens. Local usage records omit prompt and answer text. Review them with `python usage.py .runs/ide`.
+`local_status` reads passive memory, health data, and current warm Colab session status. `local_infer` accepts one to eight independent local text prompts, a token limit and an optional worker preference, returning answers, pending indices, and per-task latency and token counts. `fleet_infer` delegates up to 16 prompts across local GPU/NPU and reviewed free OmniRoute models (`groq`, `nvidia`, excluding `codex` and `gemini`), falling back to local workers if the gateway is unreachable.
+
+`colab_infer` runs up to 16 prompts on a persistent warm Google Colab GPU session without public tunnels: the first call synchronously provisions the VM, loads Ollama into VRAM (`OLLAMA_KEEP_ALIVE=-1`), starts a local 2-hour (`7200 s`) inactivity watchdog that calls `colab stop` when idle, and returns answers; subsequent calls reuse the warm VM immediately and reset the 2-hour timer until closed via `job_stop("colab")` or `job_stop("all")`. `hybrid_infer` runs distributed batches across local/fleet workers and explicit `colab_ids` / `kaggle_ids` immediately in sync-wait mode (`submit=True`, `wait=True` by default; pass `wait=False` for background execution or `submit=False` for dry-run preparation). Set the MCP client tool timeout to at least `900000` ms (15 minutes) to cover cold cloud startups. `job_status` inspects or reconciles managed sessions, and `job_stop` releases Colab assignments, reports Kaggle's kernel URL when manual UI cancellation is needed, and optionally recovers confirmed-stopped partitions locally (`recover_local=True`). Review local usage logs with `python usage.py .runs/ide`.
 
 ## Token accounting and metrics
 

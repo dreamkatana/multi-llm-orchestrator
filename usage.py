@@ -28,11 +28,19 @@ def token_count(value):
 
 
 def metered_dispatch(tasks, endpoints, save, folder, *, refill=None, opener=None, messages=None,
-                     interactive=False, verbose=True, chat=None, cancel=None, eligible=None):
+                     interactive=False, verbose=True, chat=None, cancel=None, eligible=None,
+                     stats=None):
     """Record each HTTP attempt, including failed attempts before reassignment."""
     roles = {id(endpoint): name for name, endpoint in endpoints.items()}
     lock = threading.Lock()
     path = Path(folder) / "usage.jsonl"
+    latest = {}
+
+    def record(key, answer, role):
+        with lock:
+            if role in latest:
+                stats[key] = latest[role]
+        save(key, answer, role)
 
     def request(endpoint, prompt, limit):
         with admission(endpoint, interactive=interactive):
@@ -63,17 +71,21 @@ def metered_dispatch(tasks, endpoints, save, folder, *, refill=None, opener=None
                          backend=endpoint.backend, failure=failure,
                          seconds=round(elapsed, 6), input_tokens=counts[0],
                          output_tokens=counts[1], estimated_usd=cost)
-            try:
-                with lock:
+            with lock:
+                if success and stats is not None:
+                    latest[role] = dict(worker=role, model=endpoint.model,
+                                        seconds=event["seconds"],
+                                        input_tokens=counts[0], output_tokens=counts[1])
+                try:
                     path.parent.mkdir(parents=True, exist_ok=True)
                     with path.open("a", encoding="utf-8") as stream:
                         stream.write(json.dumps(event) + "\n")
-            except OSError:
-                # A logging failure must never trigger a second inference.
-                print("Warning: usage record unavailable", file=sys.stderr)
+                except OSError:
+                    # A logging failure must never trigger a second inference.
+                    print("Warning: usage record unavailable", file=sys.stderr)
 
-    return dispatch(tasks, endpoints, save, request, refill=refill, verbose=verbose,
-                    cancel=cancel, eligible=eligible)
+    return dispatch(tasks, endpoints, record if stats is not None else save, request,
+                    refill=refill, verbose=verbose, cancel=cancel, eligible=eligible)
 
 
 def summarize(path):

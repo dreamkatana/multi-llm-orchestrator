@@ -125,7 +125,7 @@ def pool(models, quotas):
     return {role: ep for role, (_, ep) in sorted(available.items(), key=lambda item: item[1][0], reverse=True)}
 
 
-def fleet_dispatch(tasks, save, folder, *, cancel=None):
+def fleet_dispatch(tasks, save, folder, *, cancel=None, interactive=False, verbose=True, stats=None):
     from usage import metered_dispatch
 
     try:
@@ -151,8 +151,15 @@ def fleet_dispatch(tasks, save, folder, *, cancel=None):
         eligible = [role for role in endpoints if role in choices[task_id]]
         first = hint if hint in choices[task_id] else next(iter(eligible), None)
         planned[task_id] = first, prompt, limit
+    extra = {}
+    if interactive:
+        extra["interactive"] = True
+    if not verbose:
+        extra["verbose"] = False
+    if stats is not None:
+        extra["stats"] = stats
     return metered_dispatch(planned, endpoints, save, folder, cancel=cancel,
-                            eligible=lambda key, role: role in choices[key])
+                            eligible=lambda key, role: role in choices[key], **extra)
 
 
 def expiry_priority(windows, now):

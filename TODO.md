@@ -1,5 +1,9 @@
 # Release checklist
 
+- [x] Diagnose the Kilo Code compaction loop and verify both local MCP workers independently.
+- [x] Verify Kilo Code mode via the extension CLI with OmniRoute and both MCP workers.
+- [x] Return per-task latency and token metrics in MCP inference responses and expose `fleet_infer`, `colab_infer` (persistent warm session with 2h inactivity watchdog), `hybrid_infer` (direct sync-wait), `job_status` and `job_stop`.
+
 - [x] Preserve the v1 benchmark and dashboard as historical references.
 - [x] Validate the local queue, endpoint fallback, editor protocols and cloud cleanup.
 - [x] Configure the seven OmniRoute combos and verify a local and gateway fleet.

@@ -1,5 +1,7 @@
 # Current plan
 
+For Kilo Code, use a tool-capable coordinator with enough space for the editor instructions and tool schemas (such as `omniroute/free-coding`). Delegate independent tasks through the workspace MCP (`local_infer` for private local work, `fleet_infer` for approved local + free gateway work, and two-step `hybrid_infer` / `job_status` / `job_stop` for explicitly approved Colab and Kaggle partitions). See [editor validation](docs/validation.md#kilo-code).
+
 Use the v2 implementation in real projects. See [the operating guide](docs/guides/operations.md), [OmniRoute policy](OMNIROUTE.md) and [validation report](docs/validation.md). Machine-specific history stays in the ignored `.runs/advance/HANDOFF.md`.
 
 - Prefer the AMD GPU for code and arithmetic and the NPU for simple structured work. The CPU coordinates work and verifies outputs.

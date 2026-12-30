@@ -1,6 +1,6 @@
 # OmniRoute and the reviewed fleet
 
-The gateway exposes explicit models and interactive combos. The Python coordinator distributes independent tasks, enforces local capacity and preserves results. Colab and Kaggle continue to run finite, separate job partitions. The editor bridge and MCP remain local delegates.
+The gateway exposes explicit models and interactive combos. The Python coordinator distributes independent tasks, enforces local capacity and preserves results. Colab and Kaggle continue to run finite, separate job partitions. The HTTP editor bridge remains local-only, while the workspace MCP exposes `fleet_infer` for the reviewed local and free pool alongside explicit `hybrid_infer` job controls.
 Install the optional gateway with `bash scripts/setup_omniroute.sh` after installing Node.js and npm. The helper uses a user-local npm prefix. Configure a loopback listener and keep gateway credentials private.
 
 | Combo | Targets in order |

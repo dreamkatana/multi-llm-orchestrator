@@ -177,12 +177,204 @@ class EditorTests(unittest.TestCase):
                 async with ClientSession(read, write) as session:
                     await session.initialize()
                     names = {t.name for t in (await session.list_tools()).tools}
-                    self.assertEqual(names, {"local_status", "local_infer"})
+                    self.assertEqual(names, {"local_status", "local_infer", "fleet_infer",
+                                             "colab_infer", "hybrid_infer", "job_status", "job_stop"})
                     reply = await session.call_tool("local_infer", {"prompts": ["Write code", "Extract JSON"]})
                     self.assertFalse(reply.isError)
-                    self.assertEqual(reply.structuredContent["pending"], [])
-                    self.assertEqual({r["worker"] for r in reply.structuredContent["results"].values()},
-                                     {"gpu", "npu"})
+                    payload = reply.structuredContent
+                    self.assertEqual(payload["pending"], [])
+                    self.assertEqual({r["worker"] for r in payload["results"].values()}, {"gpu", "npu"})
+                    self.assertEqual(payload["metrics"]["input_tokens"], 4)
+                    self.assertEqual(payload["metrics"]["output_tokens"], 6)
+                    self.assertEqual(payload["metrics"]["models_used"], ["big", "small"])
+                    for item in payload["results"].values():
+                        self.assertIsNotNone(item["seconds"])
+                        self.assertEqual((item["input_tokens"], item["output_tokens"]), (2, 3))
+
+                    fleet_reply = await session.call_tool("fleet_infer", {"prompts": ["Extract JSON"]})
+                    self.assertFalse(fleet_reply.isError)
+                    self.assertEqual(fleet_reply.structuredContent["pending"], [])
+
+                    for forbidden in ("cloud", "codex", "gemini"):
+                        bad_fleet = await session.call_tool("fleet_infer",
+                                                            {"prompts": ["a"], "worker": forbidden})
+                        self.assertTrue(bad_fleet.isError)
+
                     bad = await session.call_tool("local_infer", {"prompts": ["a"], "worker": "cloud"})
                     self.assertTrue(bad.isError)
-        asyncio.run(asyncio.wait_for(exercise(), 12))
+
+                    prep = await session.call_tool("hybrid_infer", {
+                        "tasks": [{"id": "loc1", "prompt": "local task"},
+                                  {"id": "c1", "prompt": "colab task"}],
+                        "colab_ids": ["c1"],
+                        "job_id": "mcp-prep-1",
+                        "submit": False,
+                    })
+                    self.assertFalse(prep.isError)
+                    self.assertFalse(prep.structuredContent["submitted"])
+                    self.assertEqual(prep.structuredContent["partitions"]["local"], ["loc1"])
+
+                    listed = await session.call_tool("job_status", {})
+                    self.assertFalse(listed.isError)
+                    self.assertFalse(listed.structuredContent["colab_warm"]["active"])
+                    self.assertEqual([j["job_id"] for j in listed.structuredContent["jobs"]], ["mcp-prep-1"])
+
+                    traversal = await session.call_tool("job_status", {"job_id": "../escape"})
+                    self.assertTrue(traversal.isError)
+        asyncio.run(asyncio.wait_for(exercise(), 15))
+
+    @unittest.skipUnless(importlib.util.find_spec("mcp"), "optional MCP SDK")
+    def test_mcp_warm_colab_session_and_2h_watchdog(self):
+        import colab_session
+        from quota_ledger import Ledger
+        from tests.test_cloud import FakeCLI
+
+        fake = FakeCLI()
+        fake.units = 20
+        fake.payload = {"0": {"worker": "gpu_0", "answer": "warm-answer-1"}}
+        warm_dir = self.folder / "colab_warm"
+        ledger = Ledger(self.folder / "warm_ledger.sqlite3")
+
+        # 1st call: cold start -> sync wait warm-up (1 colab new + bootstrap + infer)
+        first = colab_session.colab_warm_infer(
+            warm_dir, ["First prompt"], call=fake, ledger=ledger, spawn_watchdog=False
+        )
+        self.assertFalse(first["warm_reused"])
+        self.assertEqual(first["idle_timeout_seconds"], 7200)
+        self.assertEqual(first["results"]["0"]["answer"], "warm-answer-1")
+        self.assertEqual(sum(args[:2] == ("colab", "new") for args in fake.calls), 1)
+        self.assertEqual(len(fake.sessions), 1)
+
+        # 2nd call: reuses the ALREADY WARM session (still only 1 colab new!)
+        fake.payload = {"0": {"worker": "gpu_0", "answer": "warm-answer-2"}}
+        second = colab_session.colab_warm_infer(
+            warm_dir, ["Second prompt"], call=fake, ledger=ledger, spawn_watchdog=False
+        )
+        self.assertTrue(second["warm_reused"])
+        self.assertEqual(second["session_id"], first["session_id"])
+        self.assertEqual(second["results"]["0"]["answer"], "warm-answer-2")
+        self.assertEqual(sum(args[:2] == ("colab", "new") for args in fake.calls), 1)
+
+        # Simulate 2-hour inactivity expiration -> watchdog releases Colab VM and ledger
+        state = colab_session.read_session(warm_dir)
+        state["expires_at"] = 0
+        colab_session._write_session(warm_dir, state)
+        with patch("colab_session.cli", fake), patch("colab_session.Ledger", return_value=ledger):
+            self.assertEqual(colab_session.run_watchdog(warm_dir, poll_seconds=0.05), 0)
+        self.assertFalse(fake.sessions)
+        self.assertEqual(colab_session.read_session(warm_dir)["phase"], "expired_idle")
+        self.assertEqual(colab_session.read_session(warm_dir)["cleanup"], "released")
+        self.assertFalse(any(row["active"] for row in ledger.entries()))
+
+    @unittest.skipUnless(importlib.util.find_spec("mcp"), "optional MCP SDK")
+    def test_mcp_fleet_and_hybrid_stop_recovery(self):
+        import cloud
+        from fleet import CODEX, GROQ_CODE, GPU
+        import ide_mcp
+        from quota_ledger import Ledger
+        from resilient_pool import Endpoint
+        from tests.test_cloud import FakeCLI
+
+        url = f"http://127.0.0.1:{self.worker.server_port}/v1/chat/completions"
+        models = {GPU: {"cost_class": "local"}, GROQ_CODE: {"cost_class": "free"},
+                  CODEX: {"cost_class": "reserved"}}
+        fake_pool = {"groq": Endpoint(url, "big", "", 5), "gpu": Endpoint(url, "big", "", 5)}
+        with patch("fleet.catalog", return_value=models), patch(
+                "fleet.quota_summary", return_value={"providers": {}}), patch(
+                "fleet.pool", return_value=fake_pool):
+            out = ide_mcp.fleet_infer(["Write Python function"], max_tokens=64, worker="groq")
+        self.assertEqual(out["pending"], [])
+        self.assertEqual(out["results"]["0"]["worker"], "groq")
+        self.assertEqual(out["metrics"]["input_tokens"], 2)
+
+        # Default hybrid_infer runs immediately in sync-wait mode (submit=True, wait=True)
+        sync_cli = FakeCLI()
+        sync_cli.payload = {"c_sync": {"worker": "gpu_0", "answer": "colab-sync-ok"}}
+        sync_ledger = Ledger(self.folder / "sync_ledger.sqlite3")
+        orig_run = ide_mcp.hybrid.run
+        with patch("ide_mcp.hybrid.run",
+                   side_effect=lambda f, **kw: orig_run(f, calls={"colab": sync_cli},
+                                                        ledger=sync_ledger, **kw)):
+            direct = ide_mcp.hybrid_infer(
+                tasks=[{"id": "l_sync", "prompt": "local"}, {"id": "c_sync", "prompt": "colab"}],
+                colab_ids=["c_sync"],
+                use_fleet=False,
+                profile="smoke",
+                seconds=240,
+                max_units=0.25,
+                job_id="hyb-direct-sync",
+            )
+        self.assertTrue(direct["submitted"])
+        self.assertTrue(direct["waited"])
+        self.assertEqual(direct["phase"], "complete")
+        self.assertEqual(direct["results"]["c_sync"]["answer"], "colab-sync-ok")
+
+        prepared = ide_mcp.hybrid_infer(
+            tasks=[
+                {"id": "loc", "prompt": "local work", "max_tokens": 32},
+                {"id": "col", "prompt": "colab work", "max_tokens": 32},
+                {"id": "kag", "prompt": "kaggle work", "max_tokens": 32},
+            ],
+            colab_ids=["col"],
+            kaggle_ids=["kag"],
+            owner="tester",
+            profile="smoke",
+            seconds=240,
+            max_units=0.25,
+            job_id="hyb-stop-check",
+            submit=False,
+        )
+        self.assertEqual(prepared["phase"], "prepared")
+        folder = self.folder / "jobs" / "hyb-stop-check"
+
+        with patch("ide_mcp._spawn_supervisor", return_value=999999) as spawn:
+            launched = ide_mcp.hybrid_infer(job_id="hyb-stop-check", submit=True, wait=False)
+            self.assertTrue(launched["submitted"])
+            self.assertFalse(launched["waited"])
+            spawn.assert_called_once()
+
+        colab_cli = FakeCLI()
+        kaggle_cli = FakeCLI()
+        kaggle_cli.status = "RUNNING"
+        kaggle_cli.payload = {"kag": {"worker": "gpu_0", "answer": "kaggle-ok"}}
+        ledger = Ledger(self.folder / "ledger.sqlite3")
+        colab_job = cloud.Job(folder / "colab", call=colab_cli, ledger=ledger)
+        colab_job.update(phase="running", cleanup="unconfirmed")
+        colab_cli.sessions.add(colab_job.name)
+        ledger.reserve(colab_job.name, "colab", 0.25, {"units": 10.0, "active": 0})
+
+        kaggle_job = cloud.Job(folder / "kaggle", call=kaggle_cli, ledger=ledger)
+        kaggle_job.submit()
+
+        # Duplicate submit on an already-submitted job must be rejected.
+        with self.assertRaises(ValueError):
+            ide_mcp.hybrid_infer(job_id="hyb-stop-check", submit=True)
+
+        orig_job = cloud.Job
+
+        def fake_job(path, call=None, ledger=None):
+            provider = Path(path).name
+            return orig_job(path, call=colab_cli if provider == "colab" else kaggle_cli,
+                            ledger=ledger or ledger_inst)
+
+        ledger_inst = ledger
+        with patch("ide_mcp._terminate_supervisor", return_value=True), patch(
+                "cloud.Job", side_effect=fake_job):
+            stopped = ide_mcp.job_stop("hyb-stop-check", recover_local=True)
+
+        self.assertEqual(stopped["actions"]["colab"]["action"], "stopped_and_released")
+        self.assertFalse(colab_cli.sessions)
+        self.assertEqual(stopped["actions"]["kaggle"]["action"], "manual_cancel_required_in_kaggle_ui")
+        self.assertIn("https://www.kaggle.com/code/tester/", stopped["actions"]["kaggle"]["kaggle_url"])
+        # Local and released Colab tasks recover locally, while still-running Kaggle task stays pending!
+        self.assertEqual(set(stopped["status"]["results"].keys()), {"loc", "col"})
+        self.assertEqual(stopped["status"]["progress"]["pending"], ["kag"])
+        self.assertEqual(stopped["status"]["phase"], "partial")
+
+        # Once Kaggle reaches COMPLETE, job_status(reconcile=True) collects the final partition cleanly.
+        kaggle_cli.status = "COMPLETE"
+        with patch("cloud.Job", side_effect=fake_job):
+            reconciled = ide_mcp.job_status("hyb-stop-check", reconcile=True, wait_seconds=5)
+        self.assertEqual(reconciled["phase"], "complete")
+        self.assertEqual(reconciled["progress"]["pending"], [])
+        self.assertEqual(reconciled["results"]["kag"]["worker"], "kaggle/gpu_0")

@@ -17,7 +17,7 @@ flowchart LR
 
 - `resilient_pool.py` reads worker names from `WORKERS` and resolves their model, full OpenAI-compatible chat URL, optional credential and timeout. Environment variables override the repository's private `.env`. Direct HTTP supports loopback or remote HTTPS.
 - The scheduler reserves preferred work before idle workers can take other pending tasks. It can reassign a failed request to an available worker. A malformed request leaves other tasks eligible. The dispatcher rejects empty replies and bounds its attempts.
-- The optional [reviewed gateway mode](OMNIROUTE.md) passes explicit model identifiers to OmniRoute and restricts arithmetic to eligible devices. The local MCP and editor bridge use the local registry. Gateway auto routing is a separate choice.
+- The optional [reviewed gateway mode](OMNIROUTE.md) passes explicit model identifiers to OmniRoute and restricts arithmetic to eligible devices. The loopback HTTP editor bridge uses the local registry, while the workspace MCP (`ide_mcp.py`) keeps `local_infer` strictly local and exposes separate `fleet_infer` and two-step `hybrid_infer` / `job_status` / `job_stop` tools. Gateway auto routing remains a separate choice.
 - [Hybrid jobs](CLOUD_PROVIDERS.md#hybrid-batches) give Colab and Kaggle only explicitly selected task IDs. Each partition records its intent and remote identity before collection. An uncertain reply can represent accepted work, so reconciliation uses that identity. Colab cleanup is supervised and Kaggle is checked for a terminal state.
 
 ## Persistence and validation

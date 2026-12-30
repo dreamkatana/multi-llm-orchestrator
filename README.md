@@ -40,6 +40,12 @@ A batch item can declare `task_type`. The following example uses synthetic tasks
 - Preferences are soft. A free worker may take another worker's pending task. Restrict `WORKERS` to enforce placement or privacy boundaries. The result records the actual worker.
 - LangGraph prefers an enabled Colab endpoint for planning and backend work. In local mode it prefers the GPU for these steps and code, and the NPU for data and documentation. IDE requests only pass through these rules when the IDE invokes the project.
 
+## Optional LiteLLM transport
+
+Direct HTTP is the default. For SDK compatibility, install `requirements-optional.txt` in a dedicated environment and set `NPU_BACKEND=litellm` or the corresponding worker variable. Use the same complete OpenAI chat URL without query parameters. The client pins the destination, disables redirects, reads the packaged cost map and leaves retry decisions to the coordinator. Only explicitly configured workers are enabled. The default list is `gpu,npu`.
+
+Requests rejected with HTTP 400, 413 or 422 stay unresolved without disabling the worker for independent tasks. Authentication failures, 429s, timeouts, empty responses and server errors remove that worker for the current drain. Failure categories are recorded without provider response text.
+
 ## Local SQLite queue
 
 Submit only approved manifests. Use a private directory under `.runs/` for each queue. The database contains task text and answers. Run the following from the repository root with the local servers available.

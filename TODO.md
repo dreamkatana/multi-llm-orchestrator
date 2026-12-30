@@ -18,6 +18,7 @@
 - [x] Screen Qwen2.5-Coder 7B against local baselines. See [PLAN.md](PLAN.md).
 - [x] Add local task routing to batch and LangGraph. Keep the Coder model excluded. Validate with simulated workers.
 - [x] Record per-attempt tokens, latency, failures and optional rate-based estimates. Add an Actions CPU probe and HTML report.
+- [x] Add an optional LiteLLM transport with a single retry owner, classify endpoint failures and compare a local NPU sample.
 - [ ] Reconcile estimated and billed costs before reporting savings.
 - [x] Add an opt-in SQLite queue for approved local manifests, with priorities, deduplication, watch mode and crash recovery.
 - [ ] Agree on capacity limits, memory-pressure thresholds and remote shutdown controls before extending the queue.

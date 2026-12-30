@@ -4,16 +4,14 @@ import json
 import os
 import signal
 import sqlite3
-import urllib.request
 from contextlib import closing
 from pathlib import Path
 from threading import Event
-from urllib.parse import urlparse
 
 from filelock import FileLock, Timeout
 
 from batch import read_tasks
-from resilient_pool import atomic, registry
+from resilient_pool import atomic, local_registry as local_endpoints
 from usage import metered_dispatch
 
 
@@ -39,22 +37,7 @@ def enqueue(db, manifest, priority):
                 raise ValueError(f"Different content for {name}. Use a new task ID.")
 
 
-def local_endpoints():
-    endpoints = registry(os.getenv("WORKERS") or "gpu,npu")
-    for role, ep in endpoints.items():
-        url = urlparse(ep.url)
-        if role not in ("gpu", "npu") or url.hostname not in ("127.0.0.1", "::1", "localhost"):
-            raise ValueError("Set WORKERS=gpu,npu or select a single local device")
-    return endpoints
-
-
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-
 def drain(db, folder, endpoints, stop, watch=False):
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
 
     def refill(busy, slots):
         if stop.is_set():
@@ -71,7 +54,7 @@ def drain(db, folder, endpoints, stop, watch=False):
     with FileLock(str(folder / "consumer.lock"), timeout=0):
         while not stop.is_set():
             if refill([], 1):
-                missing = metered_dispatch({}, endpoints, save, folder, refill=refill, opener=opener.open)
+                missing = metered_dispatch({}, endpoints, save, folder, refill=refill)
                 if stop.is_set():
                     break
                 if missing:

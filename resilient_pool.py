@@ -1,7 +1,9 @@
 """One in-flight request per endpoint. Only the scheduler writes checkpoints."""
 import json
+import math
 import os
 import time
+import urllib.error
 import urllib.request
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
@@ -17,6 +19,7 @@ class Endpoint:
     model: str
     key_env: str
     timeout: float
+    backend: str = "direct"
 
 
 def registry(workers=None):
@@ -28,7 +31,7 @@ def registry(workers=None):
         "colab": ("", "qwen3:14b"),
     }
     endpoints = {}
-    for name in (workers or os.getenv("WORKERS", "colab,gpu,npu")).split(","):
+    for name in (workers or os.getenv("WORKERS", "gpu,npu")).split(","):
         name = name.strip().lower()
         if not name or not name.replace("_", "").isalnum() or name in endpoints:
             raise ValueError("Invalid or duplicate WORKERS entry")
@@ -39,36 +42,91 @@ def registry(workers=None):
             continue
         model = os.getenv(prefix + "_MODEL", model)
         parsed = urlparse(url)
-        if not model or not parsed.hostname or parsed.scheme not in ("http", "https"):
+        if (not model or not parsed.hostname or parsed.scheme not in ("http", "https")
+                or parsed.username is not None or parsed.password is not None or parsed.fragment):
             raise ValueError(f"Check {prefix}_API_URL and {prefix}_MODEL")
         if parsed.scheme == "http" and parsed.hostname not in ("127.0.0.1", "::1", "localhost"):
             raise ValueError("Use HTTPS for remote endpoints")
-        endpoints[name] = Endpoint(url, model, prefix + "_API_KEY",
-                                   float(os.getenv(prefix + "_TIMEOUT", "90")))
+        timeout = float(os.getenv(prefix + "_TIMEOUT", "90"))
+        backend = os.getenv(prefix + "_BACKEND", "direct")
+        if not math.isfinite(timeout) or timeout <= 0 or backend not in ("direct", "litellm"):
+            raise ValueError(f"Check {prefix}_TIMEOUT and {prefix}_BACKEND")
+        endpoints[name] = Endpoint(url, model, prefix + "_API_KEY", timeout, backend)
     if not endpoints:
         raise ValueError("No workers configured")
     return endpoints
 
 
-def complete(endpoint, prompt, limit, *, usage=None, opener=None):
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def private_opener():
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+
+
+def local_registry():
+    endpoints = registry(os.getenv("WORKERS") or "gpu,npu")
+    for role, ep in endpoints.items():
+        if role not in ("gpu", "npu") or urlparse(ep.url).hostname not in ("127.0.0.1", "::1", "localhost"):
+            raise ValueError("Select only local GPU/NPU endpoints")
+    return endpoints
+
+
+def failure_kind(exc):
+    """Classify without recording response bodies or provider messages."""
+    status = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+    if status in (400, 413, 422):
+        return "invalid_request"
+    if status in (401, 403):
+        return "credentials"
+    if status == 429:
+        return "rate_limit"
+    if status == 408 or isinstance(exc, TimeoutError) or isinstance(getattr(exc, "reason", None), TimeoutError):
+        return "timeout"
+    if isinstance(status, int) and status >= 500:
+        return "server"
+    if isinstance(exc, EmptyCompletion):
+        return "empty"
+    return "unavailable"
+
+
+class EmptyCompletion(ValueError):
+    pass
+
+
+def complete(endpoint, prompt, limit, *, usage=None, opener=None, messages=None):
     headers = {"Content-Type": "application/json"}
     token = os.getenv(endpoint.key_env)
     if token:
         headers["Authorization"] = "Bearer " + token
     body = dict(model=endpoint.model, max_tokens=limit, temperature=0.1, stream=False,
-                messages=[{"role": "user", "content": prompt}])
-    req = urllib.request.Request(endpoint.url, json.dumps(body).encode(), headers)
-    with (opener or urllib.request.urlopen)(req, timeout=endpoint.timeout) as response:
-        data = json.load(response)
+                messages=messages or [{"role": "user", "content": prompt}])
+    if endpoint.backend == "litellm":
+        from lite_adapter import chat
+        data = chat(endpoint, body, token)
+    else:
+        req = urllib.request.Request(endpoint.url, json.dumps(body).encode(), headers)
+        try:
+            with (opener or private_opener().open)(req, timeout=endpoint.timeout) as response:
+                data = json.load(response)
+        except urllib.error.HTTPError as error:
+            error.close()
+            raise
     if usage is not None and isinstance(data.get("usage"), dict):
         usage.update(data["usage"])
-    answer = data["choices"][0]["message"]["content"]
+    answer = data["choices"][0]["message"]["content"] or ""
+    if messages is not None:
+        if not answer.strip():
+            raise EmptyCompletion("Empty completion")
+        return answer
     answer = answer.split("</think>")[-1].strip()
     if answer.startswith("```"):
         lines = answer.splitlines()[1:]
         answer = "\n".join(lines[:-1] if lines and lines[-1].startswith("```") else lines).strip()
     if not answer:
-        raise ValueError("Empty completion")
+        raise EmptyCompletion("Empty completion")
     return answer
 
 
@@ -85,13 +143,14 @@ def dispatch(tasks, endpoints, save, request=complete, *, refill=None):
     pending = dict(tasks)
     busy = {}
     offline = set()
+    rejected = {}
     started = time.monotonic()
     with ThreadPoolExecutor(max_workers=len(endpoints)) as executor:
         while pending or busy or refill is not None:
             idle = [r for r in endpoints if r not in offline and r not in busy.values()]
             if refill is not None and idle:
                 # The durable source retains unacknowledged tasks until save commits.
-                pending = refill([f.task_id for f in busy], len(idle))
+                pending = refill([f.task_id for f in busy] + list(rejected), len(idle))
             # Reserve preferred work first, then steal any unclaimed task.
             for steal in (False, True):
                 for role in idle.copy():
@@ -105,7 +164,7 @@ def dispatch(tasks, endpoints, save, request=complete, *, refill=None):
                     idle.remove(role)
             if not busy:
                 if refill is not None and not idle:
-                    return list(refill([], len(endpoints)))
+                    return list(rejected) + list(refill(list(rejected), len(endpoints)))
                 break
             for future in wait(busy, timeout=1 if refill and idle else None, return_when=FIRST_COMPLETED).done:
                 role = busy.pop(future)
@@ -113,11 +172,16 @@ def dispatch(tasks, endpoints, save, request=complete, *, refill=None):
                 try:
                     output = future.result()
                 except Exception as exc:
-                    offline.add(role)
-                    if refill is None:
-                        pending[key] = tasks[key]
-                    print(f"{role} offline ({type(exc).__name__}), requeue {key}", flush=True)
+                    kind = failure_kind(exc)
+                    if kind == "invalid_request":
+                        rejected[key] = kind
+                        print(f"{key} rejected by {role} ({kind})", flush=True)
+                    else:
+                        offline.add(role)
+                        if refill is None:
+                            pending[key] = tasks[key]
+                        print(f"{role} offline ({kind}), requeue {key}", flush=True)
                 else:
                     save(key, output, role)
                     print(f"{key} done via {role} at {time.monotonic()-started:.1f}s", flush=True)
-    return list(pending)
+    return list(rejected) + list(pending)

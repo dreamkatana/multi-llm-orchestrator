@@ -8,7 +8,7 @@ import time
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from resilient_pool import complete, dispatch
+from resilient_pool import complete, dispatch, failure_kind
 
 
 def rate(role, direction):
@@ -26,7 +26,7 @@ def token_count(value):
     return value if type(value) is int and value >= 0 else None
 
 
-def metered_dispatch(tasks, endpoints, save, folder, *, refill=None, opener=None):
+def metered_dispatch(tasks, endpoints, save, folder, *, refill=None, opener=None, messages=None):
     """Record each HTTP attempt, including failed attempts before reassignment."""
     roles = {id(endpoint): name for name, endpoint in endpoints.items()}
     lock = threading.Lock()
@@ -37,10 +37,14 @@ def metered_dispatch(tasks, endpoints, save, folder, *, refill=None, opener=None
         usage = {}
         started = time.monotonic()
         success = False
+        failure = None
         try:
-            answer = complete(endpoint, prompt, limit, usage=usage, opener=opener)
+            answer = complete(endpoint, prompt, limit, usage=usage, opener=opener, messages=messages)
             success = True
             return answer
+        except Exception as exc:
+            failure = failure_kind(exc)
+            raise
         finally:
             elapsed = time.monotonic() - started
             counts = [token_count(usage.get(k)) for k in ("prompt_tokens", "completion_tokens")]
@@ -49,6 +53,7 @@ def metered_dispatch(tasks, endpoints, save, folder, *, refill=None, opener=None
             if None not in counts + prices:
                 cost = str(sum(n * p for n, p in zip(counts, prices)) / Decimal(1_000_000))
             event = dict(worker=role, model=endpoint.model, success=success,
+                         backend=endpoint.backend, failure=failure,
                          seconds=round(elapsed, 6), input_tokens=counts[0],
                          output_tokens=counts[1], estimated_usd=cost)
             try:

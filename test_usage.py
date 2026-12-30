@@ -30,7 +30,7 @@ class AccountingTests(unittest.TestCase):
                                               usage=usage)).encode())
         replies = [response("", dict(prompt_tokens=10, completion_tokens=5)),
                    response("private answer", None)]
-        with patch("urllib.request.urlopen", side_effect=replies) as send:
+        with patch("urllib.request.OpenerDirector.open", side_effect=replies) as send:
             self.assertEqual(batch.run(self.folder), 0)
             self.assertEqual(batch.run(self.folder), 0)
             self.assertEqual(send.call_count, 2)
@@ -41,7 +41,7 @@ class AccountingTests(unittest.TestCase):
         self.assertEqual((b["incomplete_usage"], b["priced_usd"]), (1, None))
 
     def test_timeout_unknown_spend(self):
-        with patch("urllib.request.urlopen", side_effect=TimeoutError()):
+        with patch("urllib.request.OpenerDirector.open", side_effect=TimeoutError()):
             self.assertEqual(batch.run(self.folder), 2)
         groups = summarize(self.folder / "usage.jsonl")
         self.assertEqual(sum(r["unpriced"] for r in groups), 2)

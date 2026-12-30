@@ -21,7 +21,8 @@
 - [x] Add an optional LiteLLM transport with a single retry owner, classify endpoint failures and compare a local NPU sample.
 - [ ] Reconcile estimated and billed costs before reporting savings.
 - [x] Add an opt-in SQLite queue for approved local manifests, with priorities, deduplication, watch mode and crash recovery.
-- [ ] Agree on capacity limits, memory-pressure thresholds and remote shutdown controls before extending the queue.
+- [x] Enforce one in-flight request per local origin, prioritize interactive waiters and defer low-priority jobs under memory pressure.
+- [ ] Calibrate the provisional RAM and PSI thresholds during normal interactive use.
 
 ## Finite cloud jobs
 

@@ -69,6 +69,16 @@ python usage.py .runs/work
 - One consumer holds a lock per directory. Each answer commits independently. Reusing an identical task ID and payload can raise its priority without duplicating work. Changed payloads require new IDs. A crash before commit can repeat an external request. Export writes `queue-results.json`.
 - Only loopback GPU/NPU endpoints are accepted. A failed worker stays offline for the current drain. If all fail, the consumer exits with code 2. Inspect pending IDs with `status` and restart after recovery. No system service or cloud job is installed.
 
+## Local capacity
+
+`python capacity.py` shows available RAM, swap, memory pressure, zram, driver-reported GPU memory and recent endpoint health when available. Integrated GPU memory can overlap system RAM. Do not add these figures together to estimate physical capacity.
+
+All metered requests in a checkout share one slot per local port. An interactive waiter reserves the next turn. Active requests finish normally. Other checkouts can opt into the same locks with a common private `POOL_STATE_DIR`. The default is `.runs/runtime/`. Keep lock files on a local filesystem. Independent programs outside the coordinator can still compete with it.
+
+- `POOL_WAIT_SECONDS` bounds the slot wait, default 30. A busy or cooling endpoint can yield to another worker. A skipped request consumes no tokens.
+- Set `POOL_COOLDOWN_SECONDS` to pause a failed local server across batches. The default 0 keeps immediate manual recovery available. Invalid inputs never put a server on cooldown.
+- On Linux the queue defers P3 and P4 below `POOL_MIN_AVAILABLE_MIB` (1536 by default) or above `POOL_MAX_PRESSURE` (5 percent memory PSI some, 10-second average). Missing readings do not trigger this deferral. These initial thresholds are tunable. The foreground drain reports remaining work with exit code 2. Watch mode rechecks after one second.
+
 ## Token accounting and metrics
 
 Each local batch or graph appends one private `usage.jsonl` record per completed HTTP attempt, including failures and retries. The log contains worker, model, elapsed seconds, success, reported token counts and estimated USD. It excludes prompts, answers, URLs and keys. Resume skips saved successes. An interrupted request may be missing from the log.

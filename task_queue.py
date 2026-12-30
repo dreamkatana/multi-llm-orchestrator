@@ -1,7 +1,6 @@
 """Private, explicitly populated SQLite queue for local inference."""
 import argparse
 import json
-import os
 import signal
 import sqlite3
 from contextlib import closing
@@ -11,6 +10,7 @@ from threading import Event
 from filelock import FileLock, Timeout
 
 from batch import read_tasks
+from capacity import under_pressure
 from resilient_pool import atomic, local_registry as local_endpoints
 from usage import metered_dispatch
 
@@ -43,8 +43,10 @@ def drain(db, folder, endpoints, stop, watch=False):
         if stop.is_set():
             return {}
         marks = ",".join("?" for _ in busy)
+        max_priority = 2 if under_pressure() else 4
         rows = db.execute(f"""SELECT name,payload FROM jobs WHERE answer IS NULL
-            AND name NOT IN ({marks}) ORDER BY priority,seq LIMIT ?""", (*busy, slots))
+            AND priority<=? AND name NOT IN ({marks}) ORDER BY priority,seq LIMIT ?""",
+                          (max_priority, *busy, slots))
         return {name: json.loads(payload) for name, payload in rows}
 
     def save(name, answer, worker):
@@ -61,6 +63,9 @@ def drain(db, folder, endpoints, stop, watch=False):
                     print("Outstanding work remains. Check endpoints and rerun.")
                     return 2
             if not watch:
+                if db.execute("SELECT 1 FROM jobs WHERE answer IS NULL LIMIT 1").fetchone():
+                    print("Outstanding work deferred. Check capacity and resume.")
+                    return 2
                 break
             stop.wait(1)
     return 0

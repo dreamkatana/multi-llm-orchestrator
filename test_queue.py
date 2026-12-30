@@ -13,6 +13,9 @@ from task_queue import connect, enqueue, drain, local_endpoints
 
 class QueueTests(unittest.TestCase):
     def setUp(self):
+        pressure = patch("task_queue.under_pressure", return_value=False)
+        self.pressure = pressure.start()
+        self.addCleanup(pressure.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.folder = Path(tmp.name)
@@ -61,6 +64,18 @@ class QueueTests(unittest.TestCase):
     def test_single_consumer(self):
         with FileLock(str(self.folder / "consumer.lock")), self.assertRaises(Timeout):
             drain(self.db, self.folder, self.ep, self.stop)
+
+    def test_pause_low_priority_and_resume(self):
+        self.add("maintenance", 4)
+        self.add("interactive", 0)
+        self.pressure.return_value = True
+        with patch("usage.complete", return_value="done") as send:
+            self.assertEqual(drain(self.db, self.folder, self.ep, self.stop), 2)
+            send.assert_called_once()
+            self.assertEqual(send.call_args.args[1], "interactive")
+            self.pressure.return_value = False
+            self.assertEqual(drain(self.db, self.folder, self.ep, self.stop), 0)
+            self.assertEqual(send.call_args.args[1], "maintenance")
 
     def test_reject_remote(self):
         with patch.dict(os.environ, WORKERS="gpu", GPU_API_URL="https://example.org"):

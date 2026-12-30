@@ -67,7 +67,7 @@ def private_opener():
 
 
 def local_registry():
-    endpoints = registry(os.getenv("WORKERS") or "gpu,npu")
+    endpoints = registry()
     for role, ep in endpoints.items():
         if role not in ("gpu", "npu") or urlparse(ep.url).hostname not in ("127.0.0.1", "::1", "localhost"):
             raise ValueError("Select only local GPU/NPU endpoints")
@@ -76,6 +76,8 @@ def local_registry():
 
 def failure_kind(exc):
     """Classify without recording response bodies or provider messages."""
+    if isinstance(exc, CapacityError):
+        return exc.args[0]
     status = getattr(exc, "status_code", None) or getattr(exc, "code", None)
     if status in (400, 413, 422):
         return "invalid_request"
@@ -94,6 +96,10 @@ def failure_kind(exc):
 
 class EmptyCompletion(ValueError):
     pass
+
+
+class CapacityError(RuntimeError):
+    """Local admission was deferred before an HTTP request was made."""
 
 
 def complete(endpoint, prompt, limit, *, usage=None, opener=None, messages=None):
@@ -138,11 +144,16 @@ def atomic(path, content):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name("." + path.name + uuid4().hex)
-    tmp.write_text(content, encoding="utf-8")
-    tmp.replace(path)
+    try:
+        fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(content)
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
-def dispatch(tasks, endpoints, save, request=complete, *, refill=None):
+def dispatch(tasks, endpoints, save, request=complete, *, refill=None, verbose=True):
     """tasks maps id to (preferred worker, prompt, token limit). Returns unresolved IDs."""
     pending = dict(tasks)
     busy = {}
@@ -179,13 +190,16 @@ def dispatch(tasks, endpoints, save, request=complete, *, refill=None):
                     kind = failure_kind(exc)
                     if kind == "invalid_request":
                         rejected[key] = kind
-                        print(f"{key} rejected by {role} ({kind})", flush=True)
+                        if verbose:
+                            print(f"{key} rejected by {role} ({kind})", flush=True)
                     else:
                         offline.add(role)
                         if refill is None:
                             pending[key] = tasks[key]
-                        print(f"{role} offline ({kind}), requeue {key}", flush=True)
+                        if verbose:
+                            print(f"{role} offline ({kind}), requeue {key}", flush=True)
                 else:
                     save(key, output, role)
-                    print(f"{key} done via {role} at {time.monotonic()-started:.1f}s", flush=True)
+                    if verbose:
+                        print(f"{key} done via {role} at {time.monotonic()-started:.1f}s", flush=True)
     return list(rejected) + list(pending)

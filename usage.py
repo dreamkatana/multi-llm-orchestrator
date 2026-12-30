@@ -8,6 +8,7 @@ import time
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+from capacity import admission
 from resilient_pool import complete, dispatch, failure_kind
 
 
@@ -26,13 +27,18 @@ def token_count(value):
     return value if type(value) is int and value >= 0 else None
 
 
-def metered_dispatch(tasks, endpoints, save, folder, *, refill=None, opener=None, messages=None):
+def metered_dispatch(tasks, endpoints, save, folder, *, refill=None, opener=None, messages=None,
+                     interactive=False, verbose=True):
     """Record each HTTP attempt, including failed attempts before reassignment."""
     roles = {id(endpoint): name for name, endpoint in endpoints.items()}
     lock = threading.Lock()
     path = Path(folder) / "usage.jsonl"
 
     def request(endpoint, prompt, limit):
+        with admission(endpoint, interactive=interactive):
+            return attempt(endpoint, prompt, limit)
+
+    def attempt(endpoint, prompt, limit):
         role = roles[id(endpoint)]
         usage = {}
         started = time.monotonic()
@@ -65,7 +71,7 @@ def metered_dispatch(tasks, endpoints, save, folder, *, refill=None, opener=None
                 # A logging failure must never trigger a second inference.
                 print("Warning: usage record unavailable", file=sys.stderr)
 
-    return dispatch(tasks, endpoints, save, request, refill=refill)
+    return dispatch(tasks, endpoints, save, request, refill=refill, verbose=verbose)
 
 
 def summarize(path):

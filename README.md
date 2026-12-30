@@ -40,6 +40,29 @@ A batch item can declare `task_type`. The following example uses synthetic tasks
 - Preferences are soft. A free worker may take another worker's pending task. Restrict `WORKERS` to enforce placement or privacy boundaries. The result records the actual worker.
 - LangGraph prefers an enabled Colab endpoint for planning and backend work. In local mode it prefers the GPU for these steps and code, and the NPU for data and documentation. IDE requests only pass through these rules when the IDE invokes the project.
 
+## Local SQLite queue
+
+Submit only approved manifests. Use a private directory under `.runs/` for each queue. The database contains task text and answers. Run the following from the repository root with the local servers available.
+
+```sh
+export WORKERS=gpu,npu
+python task_queue.py .runs/work add tasks.example.json --priority 2
+python task_queue.py .runs/work run --watch
+```
+
+A second terminal can add work, check progress or export a snapshot during execution.
+
+```sh
+python task_queue.py .runs/work status
+python task_queue.py .runs/work export
+python usage.py .runs/work
+```
+
+- Priorities range from P0 (urgent) to P4 (opportunistic), default P2. The consumer selects the highest priorities first and uses insertion order to break ties. Device preferences apply within the selected group. New work does not interrupt an active request.
+- Drop `--watch` to drain once. Watch mode checks for new work every second without generating requests while idle. Ctrl+C or SIGTERM requests a graceful stop after active requests finish. It leaves the inference servers running. Start the same command after a reboot to resume.
+- One consumer holds a lock per directory. Each answer commits independently. Reusing an identical task ID and payload can raise its priority without duplicating work. Changed payloads require new IDs. A crash before commit can repeat an external request. Export writes `queue-results.json`.
+- Only loopback GPU/NPU endpoints are accepted. A failed worker stays offline for the current drain. If all fail, the consumer exits with code 2. Inspect pending IDs with `status` and restart after recovery. No system service or cloud job is installed.
+
 ## Token accounting and metrics
 
 Each local batch or graph appends one private `usage.jsonl` record per completed HTTP attempt, including failures and retries. The log contains worker, model, elapsed seconds, success, reported token counts and estimated USD. It excludes prompts, answers, URLs and keys. Resume skips saved successes. An interrupted request may be missing from the log.

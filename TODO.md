@@ -19,7 +19,8 @@
 - [x] Add local task routing to batch and LangGraph. Keep the Coder model excluded. Validate with simulated workers.
 - [x] Record per-attempt tokens, latency, failures and optional rate-based estimates. Add an Actions CPU probe and HTML report.
 - [ ] Reconcile estimated and billed costs before reporting savings.
-- [ ] Agree on eligible background work, capacity limits and remote shutdown controls before implementation.
+- [x] Add an opt-in SQLite queue for approved local manifests, with priorities, deduplication, watch mode and crash recovery.
+- [ ] Agree on capacity limits, memory-pressure thresholds and remote shutdown controls before extending the queue.
 
 ## Fase 2 · trabalho futuro, fora da validação atual
 

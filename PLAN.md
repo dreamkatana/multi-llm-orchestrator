@@ -16,6 +16,10 @@ Batch jobs accept an explicit worker, a task type, or a lightweight prompt heuri
 
 Local batch and LangGraph requests record token usage and estimated API fees. Actions publishes a CPU probe and reviewed benchmark aggregates. Keep actual invoices and private workloads separate.
 
+## Step 4 local queue
+
+The optional SQLite consumer accepts explicit work, stores each result, prioritizes new tasks when a device becomes free and stops gracefully. See [queue commands](README.md#local-sqlite-queue). It has no automatic startup, remote lifecycle management or memory-pressure admission control.
+
 ## Next experiments, pending approval
 
 1. Measure accepted tasks per minute, latency, input and output tokens, actual charges and retries. Estimate savings only against a measured baseline.

@@ -93,6 +93,26 @@ class Tests(unittest.TestCase):
             time.sleep(.05)
         self.fail((folder / "worker.log").read_text())
 
+    def test_queue_watch_with_local_http(self):
+        folder = self.path / "queue"
+        cli = [sys.executable, "task_queue.py", str(folder)]
+        child = subprocess.Popen(cli + ["run", "--watch"])
+        try:
+            subprocess.run(cli + ["add", "tasks.example.json"], check=True)
+            for _ in range(60):
+                status = subprocess.check_output(cli + ["status"], text=True)
+                if "3/3 complete" in status:
+                    break
+                time.sleep(.05)
+            self.assertIn("3/3 complete", status)
+            subprocess.run(cli + ["export"], check=True)
+            results = json.loads((folder / "queue-results.json").read_text())
+            self.assertEqual({v["worker"] for v in results.values()}, {"npu"})
+            self.assertEqual(self.calls.count("ok"), 3)
+        finally:
+            child.terminate()
+            self.assertEqual(child.wait(timeout=5), 0)
+
     def test_cloud_dry_run(self):
         with patch.object(cloud, "cli") as cli:
             cloud.launch("kaggle", self.path / "cloud", {"a": (None, "hello", 20)}, False)

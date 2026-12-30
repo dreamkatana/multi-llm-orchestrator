@@ -50,6 +50,8 @@
 - [x] Confirm the live judge calibration on the fixed synthetic `q3` benchmark (`google/gemini-3.1-flash-lite-preview`, `agree: 3/3`, `$0.05` local ceiling, `< $0.01` billed). Keep general IDE traffic out of the judge.
 - [x] Install the Kaggle CLI for the current user, authenticate, read both quota pools and submit a private notebook.
 - [x] Confirm Kaggle accelerator allocation (`2x Tesla T4`, `qwen3.6:35b` resident across `11869+11105 MiB` VRAM) and final state (`complete`, `cleanup: terminal`, `pending: 0`).
+- [x] Add `setup_omniroute.sh`, start OmniRoute v3.8.56 (`:20128`), register `local-npu`, `local-gpu`, `orchestrator` (`:8765`) and `codex` inside `~/.omniroute/` (zero-fork), and verify `WORKERS=groq,omni,npu` `q12` (`12/12` strict in `4.7 s`). Excluded Lightning AI, GitHub Models (retired Jul 2026), Mistral direct API (`402`) and Cerebras.
+- [ ] Add an opt-in `--allow-pool` flag to `hybrid.py` so hybrid batches can use OmniRoute workers alongside Colab and Kaggle while preserving `local_registry()` as default for existing offline tests.
 
 ## Fases seguintes
 

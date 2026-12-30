@@ -28,7 +28,8 @@ Comparação documental de 29 de dezembro de 2026. Não foram instalados nem tes
 
 | Projeto | Aplicação ao plano | Decisão proposta |
 |---|---|---|
-| [gpu-router](https://github.com/ayushg8/gpu-router) | Quotas, seleção de Kaggle ou Colab, transferência de checkpoints | Estudar como referência na fase 2. A versão consultada exige macOS Apple Silicon e não cobre a máquina AMD. |
+| [gpu-router](https://github.com/ayushg8/gpu-router) | Quotas, seleção de Kaggle ou Colab, transferência de checkpoints | Conceito reutilizado em `cloud.py` / `quota_ledger.py` (Linux-nativo). Lightning AI testado ao vivo e excluído por não oferecer créditos gratuitos de GPU (`insufficient balance`). |
+| [OmniRoute](https://github.com/cheaper-inference/OmniRoute) | Gateway local OpenAI-compatible para 500+ provedores e free-tiers (Groq, Cerebras, OpenRouter `:free`) | Helper opcional em `setup_omniroute.sh` (`:20128`) + templates no `.env.example` para ligar como worker extra no `resilient_pool.py`. |
 | [LangGraph persistence](https://docs.langchain.com/oss/python/langgraph/persistence) | Retoma do grafo por thread_id | Experimentar SqliteSaver local antes de introduzir mais infraestrutura. Para granularidade por artefacto, separar tarefas ou manter os registos por ID. |
 | [LiteLLM Router](https://docs.litellm.ai/docs/router/learn/concepts) | Balanceamento, cooldown e fallback de endpoints compatíveis | Avaliar como adaptador. Escolher uma única camada responsável pelos retries e medir tentativas reais. Não substituir o controlo de jobs remotos por um proxy HTTP. |
 | [SOLLOL](https://github.com/B-A-M-N/SOLLOL) | Escolha de instância Ollama por disponibilidade e VRAM | Estudar os critérios de encaminhamento. Verificar separadamente llama-server e Lemonade. |

@@ -45,4 +45,12 @@ O comentário indicava 15 minutos, o limite real era 3600 segundos. O watchdog o
 
 ## Decisões e dúvidas
 
-O modo local é prioritário. Os lotes cloud são finitos e opcionais. Comparar duas T4 independentes com um 32B distribuído. Avaliar o custo do arranque antes de enviar tarefas curtas. Reservar o Model Proxy à avaliação de benchmarks. Confirmar modelos, permissões e quotas na conta. Não houve autenticação cloud nem benchmark em GPU real durante a criação da alpha.
+- **Estratégia atualizada (30 de dezembro de 2026):** aproveitamento total orientado à renovação (*expiry-aware*) de todos os recursos disponíveis (GPU local `Qwen3.5 9B`, NPU local `Qwen3.5 4B`, quotas semanais/mensais de Kaggle `2×T4` e Colab `T4`, e free-tiers instantâneos via **OmniRoute** em `127.0.0.1:20128/v1`). Tarefas normais do projeto podem correr em cloud; apenas credenciais, tokens e `.env` ficam estritamente fora do Git e de túneis públicos.
+- **Resultados confirmados a 30 de dezembro de 2026:**
+  - **Colab `1×T4` (`qwen3:14b`, `capacity`):** `4/5` na carga de 5 casos (`435.92 s` c/ setup, `17.77 tok/s` quente).
+  - **Kaggle `2×T4` (`qwen3.6:35b` MoE, `capacity`):** `4/5` na mesma carga (`559.15 s` c/ setup, **`68.87 tok/s` quente**, `22.53 GB` VRAM, `0.16` GPU-h).
+  - **Judge live (`benchmark_judge.py`):** `3/3` em `q3` (`google/gemini-3.1-flash-lite-preview`, `<$0.01`).
+  - **Tool calls locais:** validados em GPU 9B (`3.53 s`) e NPU 4B (`2.23 s`).
+  - **Lote híbrido (`hybrid-live-1`):** `4/4` completos e sessão Colab libertada (`0.07` CU).
+  - **OmniRoute (`:20128`) + NPU (`WORKERS=groq,omni,npu`):** **`12/12` JSON estrito em `4.7 s`** (Groq `qwen3.8-27b` + Gemini Flash + NPU local, sem GPU local). Custom Provider Nodes `local-npu`, `local-gpu`, `orchestrator` (`:8765`) e `codex` registados em `~/.omniroute/` sem fork.
+  - **Descartados após teste real:** Lightning AI (free tier sem créditos GPU), GitHub Models (API `models.github.ai` descontinuada em jul/2026), Mistral API direta (`402` sem cartão) e Cerebras (exige cartão).

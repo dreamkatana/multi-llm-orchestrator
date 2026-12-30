@@ -88,3 +88,12 @@ class CapacityTests(unittest.TestCase):
                                     ({"available_mib": 512, "pressure_avg10": 1}, False), ({}, False)]:
                 with patch("capacity.snapshot", return_value=value):
                     self.assertEqual(under_pressure(), expected)
+
+    def test_gateway_prefixes_use_separate_slots(self):
+        from capacity import identity
+        from resilient_pool import Endpoint
+        a = Endpoint("http://127.0.0.1:20128/v1/chat/completions", "groq/qwen", "K", 10)
+        b = Endpoint("http://127.0.0.1:20128/v1/chat/completions", "codex/gpt-6.2-sol", "K", 10)
+        c = Endpoint("http://127.0.0.1:20128/v1/chat/completions", "groq/other", "K", 10)
+        self.assertNotEqual(identity(a), identity(b))
+        self.assertEqual(identity(a), identity(c))

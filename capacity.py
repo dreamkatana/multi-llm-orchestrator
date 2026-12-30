@@ -28,7 +28,11 @@ def identity(endpoint):
     if host in ("127.0.0.1", "::1", "localhost"):
         host = "loopback"
     port = url.port or (443 if url.scheme == "https" else 80)
-    return hashlib.sha256(f"{host}:{port}".encode()).hexdigest()[:20]
+    target = f"{host}:{port}"
+    gateway = int(os.getenv("GATEWAY_PORT", "20128"))
+    if host == "loopback" and port == gateway and "/" in getattr(endpoint, "model", ""):
+        target += ":" + endpoint.model.split("/", 1)[0]
+    return hashlib.sha256(target.encode()).hexdigest()[:20]
 
 
 def root():

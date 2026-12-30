@@ -140,3 +140,8 @@ class HybridTests(unittest.TestCase):
         job.submit()
         with self.assertRaises(ProviderError):
             job.fallback()
+
+    def test_allow_pool_flag_persisted(self):
+        target = self.folder / "pool-job"
+        hybrid.prepare(target, self.tasks, {"colab": ["c"]}, allow_pool=True)
+        self.assertTrue(cloud.read(target / "hybrid.json")["allow_pool"])

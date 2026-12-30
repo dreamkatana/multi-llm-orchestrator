@@ -2,7 +2,7 @@
 
 See [PLAN.md](PLAN.md) for active decisions and [the validation report](docs/validation.md) for results. The ignored `.runs/advance/` handoff records machine-specific state. Check the CLI and controller before operating an existing job.
 
-- The new workspace MCP exposes `local_status` and `local_infer`. The real Antigravity CLI successfully invoked the status tool. The older global plugin selects different models. Keep it independent of this project's routing.
+- The workspace MCP (`ide_mcp.py`) exposes `local_status`, `local_infer`, `fleet_infer`, `colab_infer`, `hybrid_infer`, `job_status` and `job_stop`. Both the Antigravity CLI and Kilo Code verified live tool execution across local hardware and the OmniRoute gateway. The older global plugin selects different models; keep it independent of this project's routing.
 - The GPU-only launcher reproduces the local Vulkan settings at 4K with reasoning off. The legacy full-stack shell script can change the NPU model. The real system service is `lemond.service`. A status response describes the configured models and passive health, not proof of an active inference server.
 - Local direct HTTP and LiteLLM both scored 3/3 on the NPU. The single samples took 3.60 and 5.84 seconds, including SDK initialization. Keep direct HTTP as the default. The real local editor transports scored 3/3 across the HTTP client and MCP SDK.
 - A CUDA probe on Colab T4 with Qwen2.5 1.5B returned three responses, one correct after formatting cleanup. Selective GPU repair reached 3/3. Short cold Ollama runs reached inference without saved answers. Always distinguish startup, completed responses and accepted answers. See [cloud operations](CLOUD_PROVIDERS.md).

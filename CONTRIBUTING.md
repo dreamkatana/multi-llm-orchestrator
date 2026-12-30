@@ -9,7 +9,8 @@ Use a branch from `main` and keep the change focused. Write repository material 
 | Change | Files |
 |---|---|
 | Batch dispatch, retries and routing | `batch.py`, `resilient_pool.py`, `routing.py` |
-| Provider lifecycle and receipts | `cloud.py`, `hybrid.py`, `cloud_runtime.py` |
+| Provider lifecycle and receipts | `cloud.py`, `hybrid.py`, `cloud_runtime.py`, `colab_session.py` |
+| Editor HTTP bridge and MCP tools | `ide_mcp.py`, `ide_server.py`, `ide_chat.py` |
 | Content checks and isolated API validation | `quality.py`, `functional.py` |
 | Gateway policy and reporting | `fleet.py`, `metrics_page.py`, `benchmarks/v2/` |
 | Setup and documentation | `scripts/`, `docs/guides/`, `README.md` |

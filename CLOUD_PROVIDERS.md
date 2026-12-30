@@ -1,6 +1,6 @@
 # Finite cloud jobs
 
-Use Python 3.11+ from the repository root. Local batch, SQLite and IDE modes require no cloud credentials. No tests invoke live vendor CLIs. Keep each job in its own private, ignored directory under `.runs/`. The generated Python file contains the prompts. Only submit data you explicitly intend to disclose to that provider. CLI history may retain script contents.
+Use Python 3.11+ from the repository root. Local batch, SQLite and IDE modes require no cloud credentials. No tests invoke live vendor CLIs. Keep each job in its own ignored directory under `.runs/`. The generated Python file contains the prompts; keep credentials and secrets out of task text. CLI history may retain script contents.
 
 ## Setup and quota checks
 
@@ -106,3 +106,11 @@ python3 cloud.py kaggle .runs/job-name tasks.json --profile capacity --owner YOU
 - `gpu_plan()` selects the largest validated model supported by the free VRAM reported on the actual allocation (`gpt-oss:120b` >= 73 GiB, `qwen3-coder-next:q4_K_M` >= 57 GiB, `qwen3.6:35b` >= 26.5 GiB or split 2x >= 13.5 GiB, `qwen3.6:27b` >= 21 GiB, `qwen3:14b` >= 14 GiB).
 - If Colab explicitly refuses an accelerator (`HTTP 400`), `cloud.py` marks `phase="rejected"` and releases the ledger reservation with `actual=0` only after confirming zero active sessions.
 - Preload uses up to 300 s (`OLLAMA_LOAD_TIMEOUT=5m`) and records `load_ns`, `eval_ns`, and `done_reason` per request.
+
+## Persistent Warm Colab Sessions
+
+For interactive editor sessions (such as Kilo Code or Antigravity via MCP `colab_infer`), `colab_session.py` maintains a warm Google Colab GPU VM using the official `colab` CLI without public tunnels:
+
+- The first `colab_infer` call allocates the named session (`llm-warm-...`), installs the pinned SHA-256-verified Ollama archive if needed, selects the capacity model for the allocated GPU (`gpu_plan(..., "capacity")`), pins weights in VRAM (`OLLAMA_KEEP_ALIVE=-1`), reserves budget in `quota_ledger.py`, and answers the prompt.
+- Subsequent `colab_infer` calls execute directly against `127.0.0.1:11434` inside the warm session (`warm_reused=True`) without repeating setup or model loading.
+- A local background watchdog (`colab_session.py --watchdog`) monitors `.runs/ide/colab_warm/session.json` and automatically calls `colab stop` after `7200` seconds (2 hours) of inactivity so Compute Unit billing stops cleanly. Each new prompt resets the 2-hour window, and `job_stop("colab")` (or `job_stop("all")`) releases the VM immediately on demand.

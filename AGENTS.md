@@ -16,16 +16,8 @@ Write all new or updated repository content in English, including documentation,
 
 Usar Python 3.11+, instalar requirements.txt e executar `python -m unittest -v` na raiz. Testar desconexão a meio de um pedido, timeout tardio, indisponibilidade total, retoma, execução em segundo plano e limpeza cloud. Atualizar TODO.md, testes e documentação no mesmo conjunto de alterações. Separar medições reais de simulações. Nunca colocar segredos em logs, mensagens de commit ou fixtures.
 
-## Próxima sessão no Codex CLI · medir a v2.0
+## Shared handoff for Antigravity and Codex
 
-A prioridade do João é testar a versão 2.0.0-alpha.1 no Linux. Não implementar a v2.1 nem avançar para a fase 2 do ROADMAP até novo pedido. Manter o código de referência de `71d29aac` e os dados de entrada intactos.
+Read [PLAN.md](PLAN.md) for the latest decisions and [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for measured results. Use the repository root as the workspace. The local v2.0 matrix is complete and the historical comparison stopped at the user's request. Do not restart either automatically. Local routing step 2 is implemented on v2.0-local-routing. Keep roadmap phase 2 (cloud jobs), paid inference and further integrations paused until requested.
 
-1. Confirma a branch, a revisão e o estado local. Lê o [plano](benchmarks/v2/Plano_Benchmark_LLM_v2.md), em especial a secção 4. O kit já está em `benchmarks/v2`.
-2. Corre os testes unitários. Confirma que os servidores locais e os modelos correspondem à configuração da máquina. Usa apenas `WORKERS=gpu,npu` ou um destes dois nomes nos ensaios individuais. Não iniciar sessões cloud, APIs pagas ou jobs com `--submit`.
-3. Começa pelo lote q3 e verifica os workers que responderam. Se algum dispositivo faltar, regista a limitação. Um lote concluído por fallback não demonstra que ambos funcionaram.
-4. Usa `batch.py` para a matriz local. O `bench_matrix.py` usa o executor histórico e pode substituir dados da v1. Mede em primeiro plano e testa o modo em segundo plano separadamente.
-5. Guarda logs e resultados em `.runs/`. Compara as respostas com `gabarito.json` e apresenta acertos, pendentes, duração, tarefas corretas por minuto e falhas. Não confundir `simulacao.csv` com medições de hardware. Termina com o relatório e as limitações observadas.
-
-## Primeiro pedido sugerido no Codex CLI
-
-“Segue o AGENTS.md e a lista de validação local do TODO.md. Testa a v2.0 com o kit de benchmarks, sem alterar a implementação nem usar serviços cloud. Mostra o resultado da verificação inicial e compara GPU, NPU e ambas quando disponíveis.”
+Prefer a single short local screening round within five minutes. Stop early on clear incompatibility. Keep private responses and logs in `.runs/`. Use `batch.py` with `WORKERS=gpu,npu`, `gpu` or `npu`. Preserve the reference implementation at `71d29aac`, original manifests and v1 dashboard. The legacy `bench_matrix.py` can overwrite historical results. For a requested full reproduction, follow section 4 of [the benchmark plan](benchmarks/v2/Plano_Benchmark_LLM_v2.md).

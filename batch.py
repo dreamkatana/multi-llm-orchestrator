@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from resilient_pool import atomic, dispatch, registry
+from routing import preference
 
 
 def read_tasks(path):
@@ -22,7 +23,8 @@ def read_tasks(path):
             raise ValueError("Task IDs must be unique non-empty strings")
         if not isinstance(prompt, str) or not prompt.strip() or type(limit) != int or limit < 1:
             raise ValueError("Invalid prompt or token limit")
-        tasks[key] = (row.get("worker"), prompt, limit)
+        role = preference(prompt, row.get("task_type"), row.get("worker"))
+        tasks[key] = (role, prompt, limit)
     return tasks
 
 

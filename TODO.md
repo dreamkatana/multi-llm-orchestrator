@@ -9,17 +9,15 @@
 - [x] Seis testes locais com falha HTTP, timeout tardio, retoma, processo separado, preparação Kaggle e limpeza Colab simulada.
 - [x] Plano, quatro manifestos, gabarito, modelo CSV e simulação disponíveis em [benchmarks/v2](benchmarks/v2/).
 
-## Próxima sessão · validar a v2.0 localmente
+## Local validation and next decisions
 
-Seguir a secção 4 do [plano de benchmark](benchmarks/v2/Plano_Benchmark_LLM_v2.md). Assinalar apenas medições efetivamente realizadas no computador do João.
-
-- [ ] Registar commit, Python, versões dos servidores, modelos, quantização, contexto, memória e modo de energia. Correr `python -m unittest -v`.
-- [ ] Verificar os endpoints locais e executar `q3.json` com GPU + NPU. Confirmar os IDs e os dispositivos que participaram.
-- [ ] Fazer aquecimento individual. Medir `q12.json` em GPU, NPU e ambas. Separar sessões frias das quentes.
-- [ ] Completar a matriz com `q30.json` e `q30-320.json`, cinco repetições por combinação no total. Usar diretórios novos em `.runs/` e manter os manifestos originais.
-- [ ] Validar a execução em segundo plano, a retoma sem repetição de sucessos e a falha controlada de um endpoint de teste. Não provocar OOM real.
-- [ ] Gerar `resumo.csv` pelo procedimento do plano. Comparar acertos, pendentes e mediana de tarefas corretas por minuto. Registar limitações e anomalias para discussão.
-- [ ] Apresentar os resultados ao João antes de qualquer alteração funcional. A v2.1 fica pendente de novo pedido.
+- [x] Run six offline tests and verify both devices with q3.
+- [x] Warm up each device and finish 45 foreground batches across q12, q30 and q30-320. Score against the reference answers.
+- [x] Check background completion and unchanged persisted results after resume. Test endpoint failures with simulated servers.
+- [x] Report 38 completed legacy workload comparisons. The user stopped the campaign before the 320-token comparison.
+- [x] Screen Qwen2.5-Coder 7B against local baselines. See [PLAN.md](PLAN.md).
+- [x] Add local task routing to batch and LangGraph. Keep the Coder model excluded. Validate with simulated workers.
+- [ ] Agree on eligible background work, capacity limits and remote shutdown controls before implementation.
 
 ## Fase 2 · trabalho futuro, fora da validação atual
 

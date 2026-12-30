@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 from typing import TypedDict
 from resilient_pool import atomic, dispatch, registry
+from routing import PREFERENCES
 
 from langgraph.graph import END, START, StateGraph
 
@@ -47,7 +48,10 @@ def persist_state(state: PoolState):
 
 def call_llm(role: str, prompt: str, max_tokens: int = 900) -> str:
     results = []
-    dispatch({"single": (role, prompt, max_tokens)}, registry(),
+    endpoints = registry()
+    if role == "colab" and role not in endpoints:
+        role = PREFERENCES["planning"]
+    dispatch({"single": (role, prompt, max_tokens)}, endpoints,
              lambda key, output, worker: results.append(output))
     return results[0] if results else ""
 
@@ -73,21 +77,23 @@ def planner_node(state: PoolState) -> PoolState:
 def workers_node(state: PoolState) -> PoolState:
     os.makedirs(OUT_DIR, exist_ok=True)
     tasks = {}
+    endpoints = registry()
+    backend = "colab" if "colab" in endpoints else PREFERENCES["code"]
     if not state.get("backend_ok", False):
         err_hint = f"\nPrevious error to fix: {state.get('errors', [])}" if state.get("errors") else ""
-        tasks["backend.py"] = ("colab", f"Contract: {state.get('contract', '')}{err_hint}\nWrite a minimal Python stdlib http.server on port 5055 serving /api/health. Return ONLY raw Python code.", 1600)
+        tasks["backend.py"] = (backend, f"Contract: {state.get('contract', '')}{err_hint}\nWrite a minimal Python stdlib http.server on port 5055 serving /api/health. Return ONLY raw Python code.", 1600)
     if not state.get("frontend_ok", False):
-        tasks["index.html"] = ("gpu", f"Contract: {state.get('contract', '')}\nWrite a minimal HTML page fetching /api/health and linking styles.css. Return ONLY raw HTML.", 600)
-        tasks["styles.css"] = ("gpu", "Write clean minimal CSS for a dark-mode health dashboard with green/red badges. Return ONLY raw CSS.", 300)
+        tasks["index.html"] = (PREFERENCES["code"], f"Contract: {state.get('contract', '')}\nWrite a minimal HTML page fetching /api/health and linking styles.css. Return ONLY raw HTML.", 600)
+        tasks["styles.css"] = (PREFERENCES["code"], "Write clean minimal CSS for a dark-mode health dashboard with green/red badges. Return ONLY raw CSS.", 300)
     if not state.get("qa_ok", False):
-        tasks["dummy_kpis.json"] = ("npu", 'Return ONLY a valid JSON array of 3 objects with keys "ts" and "latency_ms".', 250)
-        tasks["README_QUICK.md"] = ("npu", f"Write 4 concise bullet points documenting how to run: {state.get('goal', '')}", 220)
-        tasks["smoke_test.sh"] = ("npu", "Write a 3-line bash script using curl -sf http://127.0.0.1:5055/api/health. Return ONLY raw bash.", 180)
+        tasks["dummy_kpis.json"] = (PREFERENCES["data"], 'Return ONLY a valid JSON array of 3 objects with keys "ts" and "latency_ms".', 250)
+        tasks["README_QUICK.md"] = (PREFERENCES["documentation"], f"Write 4 concise bullet points documenting how to run: {state.get('goal', '')}", 220)
+        tasks["smoke_test.sh"] = (PREFERENCES["code"], "Write a 3-line bash script using curl -sf http://127.0.0.1:5055/api/health. Return ONLY raw bash.", 180)
 
     def save(name, output, worker):
         atomic(Path(OUT_DIR) / name, output + "\n")
 
-    state["missing"] = dispatch(tasks, registry(), save)
+    state["missing"] = dispatch(tasks, endpoints, save)
     persist_state(state)
     return state
 
@@ -129,8 +135,8 @@ def validator_node(state: PoolState) -> PoolState:
 
 
 def clarify_node(state: PoolState) -> PoolState:
-    helper = next(iter(registry()))
-    print(f"==> [LangGraph: Clarify ({helper.upper()})] Resolving errors/doubts...", flush=True)
+    helper = PREFERENCES["planning"]
+    print("==> [LangGraph: Clarify] Resolving errors/doubts...", flush=True)
     advice = call_llm(
         helper,
         f"Contract: {state.get('contract', '')}\nErrors/Doubts: {state.get('errors', [])}\n"
@@ -138,7 +144,7 @@ def clarify_node(state: PoolState) -> PoolState:
         max_tokens=180,
     )
     if advice:
-        state["contract"] = f"{state.get('contract', '')}\nClarification ({helper}): {advice}"
+        state["contract"] = f"{state.get('contract', '')}\nClarification: {advice}"
     persist_state(state)
     return state
 

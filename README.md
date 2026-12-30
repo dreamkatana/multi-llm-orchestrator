@@ -22,6 +22,24 @@ Run `python langgraph_pool.py` to try the six-artifact workflow. This alpha uses
 
 See the [architecture](ARCHITECTURE.md), [cloud providers](CLOUD_PROVIDERS.md), [project context](PROJECT_CONTEXT.md), [roadmap](ROADMAP.md), [task list](TODO.md), and [agent instructions](AGENTS.md).
 
+## Local routing
+
+For local-only runs, set `WORKERS=gpu,npu`. Use the 9B Qwen3.5 Vulkan server and the 4B Qwen3.5 FLM server. The router uses the configured endpoints without loading a classifier or switching models.
+
+A batch item can declare `task_type`. The following example uses synthetic tasks.
+
+```json
+[
+  {"id":"a","task_type":"data","prompt":"Return the unique values of [1,1,2] as JSON."},
+  {"id":"b","task_type":"code","prompt":"Write a Python function that adds two numbers."}
+]
+```
+
+- An explicit `worker` takes precedence. Valid task types are `code`, `math`, `planning` (GPU) and `data`, `documentation`, `classification` (NPU).
+- Without either field, simple English and Portuguese patterns look for code or arithmetic first, then structured data or documentation. Ambiguous requests remain unassigned if no pattern matches. Prefer explicit types for mixed tasks.
+- Preferences are soft. A free worker may take another worker's pending task. Restrict `WORKERS` to enforce placement or privacy boundaries. The result records the actual worker.
+- LangGraph prefers an enabled Colab endpoint for planning and backend work. In local mode it prefers the GPU for these steps and code, and the NPU for data and documentation. IDE requests only pass through these rules when the IDE invokes the project.
+
 ## Historical v1 reference
 
 The measurements, hardware descriptions, and instructions below apply to the original release. The v1 reference scripts are `bench_matrix.py` and `worker_pool_demo.py`. For v2, follow the local setup above and use `batch.py` with the [v2 benchmark kit](benchmarks/v2/).

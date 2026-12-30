@@ -1,3 +1,20 @@
+# Antigravity and Codex handoff · 2026-12-29
+
+Use [PLAN.md](PLAN.md) for current priorities. The earlier notes below describe the starting point. Branch v2.0 at 5a4850f preserves the Python reference from 71d29aac. Keep private logs under the ignored `.runs/benchmark/` directory.
+
+- Local JSON matrix, 45 batches and 1,080 tasks. GPU and combined modes each scored 360/360. NPU alone scored 299/360. All 61 errors were incorrect totals. The combined q30 median was 34.49 seconds. The GPU used a 4096-token context with reasoning disabled. Lemonade served Qwen3.5 4B on the NPU.
+- Legacy workloads, 38 completed batches and 780 responses. With both devices and 30 tasks at 160 tokens, median time was 144.41 s on main and 123.05 s on v2 across four runs each. Output lengths differed. Checks were structural. The user stopped the campaign. Do not combine these figures with the JSON matrix.
+- Short v2 screen, one batch per model. The JSON cases were q01, q02, q06, q12 and q15. Three small Python functions were checked by syntax tree equality without execution. Scores are specific to these cases.
+
+| Model | Backend | Data / 2 | Arithmetic / 3 | Python / 3 | Batch seconds |
+|---|---|---:|---:|---:|---:|
+| Qwen3.5 9B | Vulkan | 2 | 3 | 3 | 12.76 |
+| Qwen3.5 4B | FLM | 2 | 0 | 3 | 10.41 |
+| Qwen2.5-Coder 7B | Ollama | 2 | 0 | 3 | 28.09 |
+| Phi-4 Mini 4B | FLM | 1 | 0 | 3 | 11.89 |
+
+Ollama started cold and reported the Coder weights in GPU memory. Its first response took 18.3 s including loading. Other servers were already loaded before timing. These durations cannot rank steady-state speed. No requests were pending. No remote inference was used.
+
 # Contexto de continuidade · 29 de dezembro de 2026
 
 João quer combinar a máquina local com sessões efémeras do Colab Pro e Kaggle, reduzir a intervenção no browser e comparar o desempenho com a v1. A GPU local já caiu por falta de memória. A prioridade é terminar o trabalho com os recursos restantes, mesmo quando um pedido já saiu da fila. A conversa passa para o Codex CLI através destes documentos. Não depender do histórico do chat.

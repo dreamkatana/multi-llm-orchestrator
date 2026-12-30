@@ -121,6 +121,10 @@ def complete(endpoint, prompt, limit, *, usage=None, opener=None, messages=None)
         if not answer.strip():
             raise EmptyCompletion("Empty completion")
         return answer
+    return normalize(answer)
+
+
+def normalize(answer):
     answer = answer.split("</think>")[-1].strip()
     if answer.startswith("```"):
         lines = answer.splitlines()[1:]

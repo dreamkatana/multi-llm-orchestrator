@@ -122,7 +122,23 @@ class Tests(unittest.TestCase):
         self.assertTrue(json.loads((self.path / "cloud/kernel-metadata.json").read_text())["is_private"])
 
     def test_colab_cleanup(self):
-        with patch.object(cloud, "cli", side_effect=[None, RuntimeError(), None]) as cli:
+        active = False
+
+        def fake(*args, **kwargs):
+            nonlocal active
+            if args[1] == "usage":
+                return f"Current balance: 12.0 compute units\nUsage rate: 1.0/hr\nActive assignments: {int(active)}"
+            if args[1] == "sessions":
+                return "[colab] No active sessions found on server."
+            if args[1] == "new":
+                active = True
+            if args[1] == "exec":
+                raise RuntimeError("execution interrupted")
+            if args[1] == "stop":
+                active = False
+
+        with patch.object(cloud, "cli", side_effect=fake) as client:
             with self.assertRaises(RuntimeError):
-                cloud.launch("colab", self.path / "cloud", {}, True)
-            self.assertEqual(cli.call_args.args[:2], ("colab", "stop"))
+                cloud.launch("colab", self.path / "cloud", {"a": (None, "hello", 20)}, True)
+            self.assertFalse(active)
+            self.assertEqual(sum(call.args[1] == "stop" for call in client.call_args_list), 1)

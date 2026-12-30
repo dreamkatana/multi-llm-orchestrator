@@ -23,12 +23,13 @@
 - [x] Add an opt-in SQLite queue for approved local manifests, with priorities, deduplication, watch mode and crash recovery.
 - [ ] Agree on capacity limits, memory-pressure thresholds and remote shutdown controls before extending the queue.
 
-## Fase 2 · trabalho futuro, fora da validação atual
+## Finite cloud jobs
 
-- [ ] Implementar acompanhamento Kaggle em cloud.py com cliente injetável, persistência de slug e versão, polling limitado com backoff e recolha em diretório isolado. Testar primeiro sem rede.
-- [ ] Validar resultados e combinar IDs remotos com o manifesto local sem sobrescrever respostas já aceites. Testar resposta parcial e repetida.
-- [ ] Adicionar verificação de quotas antes da submissão, limites de espera e recuperação após encerramento do controlador. Confirmar estado após falha do comando de criação.
-- [ ] Confirmar CLIs, autenticação, permissões e hardware. Usar um pequeno lote sintético em cada fornecedor e verificar a libertação das sessões. Nunca incluir credenciais no relatório.
+- [x] Add an injectable official CLI adapter, persisted intent, bounded polling, private collection, versioned references and resumption without blind resubmission.
+- [x] Validate receipts, reject unexpected IDs, preserve completed results and selectively retry synthetic benchmark misses locally.
+- [x] Test ambiguous submission, rate limits, interrupted execution, insufficient quota, failed cleanup, malformed results and both GPU layout decisions offline.
+- [x] Verify a real Colab T4 round trip and check that no assignment remains.
+- [ ] Authenticate the Kaggle CLI locally and confirm a private notebook run, actual accelerator allocation and final state. Do not count simulations as provider results.
 
 ## Fases seguintes
 

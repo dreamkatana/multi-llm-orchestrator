@@ -29,7 +29,7 @@ def read_tasks(path):
     return tasks
 
 
-def run(folder):
+def run(folder, endpoints=None):
     import filelock
     with filelock.FileLock(str(folder / "run.lock"), timeout=0):
         tasks = read_tasks(folder / "tasks.json")
@@ -42,7 +42,7 @@ def run(folder):
             atomic(path, json.dumps(done, indent=2, ensure_ascii=False))
 
         if pending:
-            missing = metered_dispatch(pending, registry(), save, folder)
+            missing = metered_dispatch(pending, endpoints if endpoints is not None else registry(), save, folder)
             if missing:
                 print("Unresolved:", missing, flush=True)
                 return 2

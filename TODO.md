@@ -29,12 +29,13 @@
 - [x] Validate receipts, reject unexpected IDs, preserve completed results and selectively retry synthetic benchmark misses locally.
 - [x] Test ambiguous submission, rate limits, interrupted execution, insufficient quota, failed cleanup, malformed results and both GPU layout decisions offline.
 - [x] Verify a real Colab T4 round trip and check that no assignment remains.
+- [x] Add conservative per-provider reservations, one-time reconciliation, advisory estimates and a fixed synthetic Kaggle Benchmarks calibration with offline tests.
+- [ ] Confirm the benchmark proxy URL, eligibility and actual billing on an authenticated account before relying on live judge scores.
 - [ ] Authenticate the Kaggle CLI locally and confirm a private notebook run, actual accelerator allocation and final state. Do not count simulations as provider results.
 
 ## Fases seguintes
 
 - [ ] Isolar o teste funcional HTTP e distinguir validação sintática de sucesso funcional no relatório.
 - [ ] Redis Streams opcional, registo de saúde, limites de concorrência e retoma automática do serviço local.
-- [ ] Kaggle Benchmarks com orçamento e resultados de qualidade. Ver CLOUD_PROVIDERS.md.
 - [ ] Migrar bench_matrix.py e worker_pool_demo.py para o registo comum preservando a referência v1.
 - [ ] Atualizar dashboard com resultados reais, executar matriz de falhas e rever diff antes de merge.

@@ -14,6 +14,28 @@ python cloud.py quota benchmarks
 
 Quota readings are live. GPU hours, compute units and benchmark credits are separate. Missing quota, insufficient capacity or unknown formats prevent a new submission. For Colab, use an eligible paid account with a positive balance, review the [managed runtime rules](https://research.google.com/colaboratory/faq.html) and leave other sessions untouched. For Kaggle, review the [acceptable use policy](https://www.kaggle.com/aup) and confirm access to private GPU notebooks and Internet before testing.
 
+## Local limits and reconciliation
+
+The controller reserves the requested maximum in a shared SQLite ledger under `.runs/limits/` before invoking the provider. Simultaneous controllers in this checkout cannot spend the same reserved balance. Only one managed Colab reservation can be active. A Kaggle reservation includes 36 seconds of rounding allowance. A lost submission reply leaves the reservation active until reconciliation. Do not delete the ledger to retry a submission.
+
+Export the optional per-provider daily and monthly limits shown in `.env.example` in the controller shell. The cloud commands never source your project secrets file. The counters use the UTC start day and month. Each finished job counts for the full reservation unless you enter a confirmed amount. Actual charges can differ from these estimates. External activity, other checkouts and delayed balance updates remain outside this ledger.
+
+```sh
+python quota_ledger.py
+python quota_ledger.py settle JOB_REFERENCE VERIFIED_AMOUNT
+python quota_ledger.py compare --tasks 10 --local 5 --setup 80 --remote 1 --remaining 360 --eligible
+```
+
+Settle once, using the provider's units for that reservation. Do not infer a charge from a balance change if other activity or delayed accounting could affect it. The comparison accepts per-task times, one-time setup and remaining capacity in seconds. Use `--expires` only with a verified expiry in seconds for prepaid capacity. Mark work eligible only if it may leave the machine. The output is a planning estimate. It never submits jobs.
+
+## Optional benchmark calibration
+
+`python benchmark_judge.py` is an offline preview. It accepts only the original synthetic q3 kit and uses fixed candidates with a known error. It checks whether an external judge agrees with three reference labels. Local scoring remains authoritative. No project prompts, IDE history or private results can be sent through this command.
+
+For an explicitly approved live calibration, prepare a separate private folder outside Git, set `umask 077`, then use the [official benchmark CLI](https://github.com/Kaggle/kaggle-cli/blob/main/docs/benchmarks.md) to run `kaggle benchmarks init` there. Keep its temporary environment file private (mode 600). Verify the proxy host, model, prices and remaining quota. From the project root, supply `--submit --env-file PATH --run-id UNIQUE_ID --model ALLOWED_MODEL --max-usd REQUEST_ALLOWANCE` to the preview command. Use the exact model ID from that temporary file. The adapter only accepts HTTPS subdomains of kaggle.com. Other hosts require review.
+
+The controller requests at most 128 output tokens once. The request allowance is an operator estimate and cannot enforce the provider's final price. Local defaults are USD 3 per UTC day, USD 90 per UTC month and USD 10 kept in reserve. The account's available daily and monthly balances also apply. Missing quota, expiry, an unsupported model or a repeated ID prevents inference. A failed evaluation never changes accepted local answers.
+
 ## Preparation and explicit submission
 
 ```sh

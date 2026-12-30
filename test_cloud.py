@@ -1,6 +1,5 @@
 import io
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -183,6 +182,17 @@ class ManagedTests(unittest.TestCase):
         self.fake.receipt(self.folder/"bad", "wrong")
         with self.assertRaises(ProviderError):
             cloud.merge(self.folder,self.folder/"bad")
+
+    def test_durable_reservation_across_reconciliation(self):
+        job = self.prepare("kaggle")
+        ledger = cloud.Ledger(self.folder / "ledger")
+        job.ledger = ledger
+        self.fake.fail = "push"
+        with self.assertRaises(ProviderError):
+            job.submit()
+        self.assertEqual(ledger.entries()[0]["active"], 1)
+        cloud.Job(self.folder, self.fake, ledger).collect()
+        self.assertEqual(ledger.entries()[0]["active"], 0)
 
     def test_expired_collection_and_kaggle_failure(self):
         job = self.prepare("kaggle")

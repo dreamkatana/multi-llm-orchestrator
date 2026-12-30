@@ -139,6 +139,6 @@ class Tests(unittest.TestCase):
 
         with patch.object(cloud, "cli", side_effect=fake) as client:
             with self.assertRaises(RuntimeError):
-                cloud.launch("colab", self.path / "cloud", {"a": (None, "hello", 20)}, True)
+                cloud.launch("colab", self.path / "cloud", {"a": (None, "hello", 20)}, True, call=client)
             self.assertFalse(active)
             self.assertEqual(sum(call.args[1] == "stop" for call in client.call_args_list), 1)

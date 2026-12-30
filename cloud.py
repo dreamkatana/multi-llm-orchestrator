@@ -15,6 +15,7 @@ from uuid import uuid4
 from filelock import FileLock, Timeout
 
 from batch import read_tasks
+from quota_ledger import Ledger
 from provider_cli import (ProviderError, cli, colab_sessions, download, kaggle_status,
                           kaggle_version, quota, stop_colab, wait_kaggle)
 from resilient_pool import atomic, local_registry
@@ -109,9 +110,11 @@ def merge(folder, receipt):
 
 
 class Job:
-    def __init__(self, folder, call=None):
+    def __init__(self, folder, call=None, ledger=None):
         self.folder = Path(folder)
         self.call = call or cli
+        self.ledger = ledger
+        self.managed = call is None
         self.state = read(self.folder / "job.json")
         s = self.state
         if not re.fullmatch("llm-[a-f0-9]{16}", s["job"]) or s["provider"] not in PROVIDERS:
@@ -165,6 +168,14 @@ class Job:
         if self.state["phase"] != "prepared":
             raise ProviderError("Job already attempted. Use status or collect instead")
         self.preflight()
+        if self.managed and self.ledger is None:
+            self.ledger = Ledger()
+        if self.ledger is not None:
+            requested = self.state["max_units" if self.provider == "colab" else "seconds"]
+            if self.provider == "kaggle":
+                # The CLI reports GPU hours to two decimals. Leave one tick of headroom.
+                requested += 36
+            self.ledger.reserve(self.name, self.provider, requested, self.state["balance_before"])
         # Persist intent BEFORE the request. An ambiguous response never triggers another push.
         self.update(phase="submitting", started_at=time.time(), cleanup="unconfirmed")
         if self.provider == "colab":
@@ -188,7 +199,7 @@ class Job:
             self.update(phase="running", submitted_at=time.time())
             active = quota("colab", self.call)
             for _ in range(3):
-                if active["active"] and active["units_per_hour"] or time.monotonic() + 40 >= deadline:
+                if (active["active"] and active["units_per_hour"]) or time.monotonic() + 40 >= deadline:
                     break
                 time.sleep(2)
                 active = quota("colab", self.call)
@@ -219,11 +230,18 @@ class Job:
             raise ProviderError("Job never submitted")
         stop_colab(self.name, self.call)
         self.update(cleanup="released", stopped_at=time.time())
+        self.release_budget()
         try:
             after = quota("colab", self.call)
         except ProviderError:
             return
         self.update(balance_after=after)
+
+    def release_budget(self):
+        if self.managed and self.ledger is None:
+            self.ledger = Ledger()
+        if self.ledger is not None:
+            self.ledger.close(self.name)
 
     def status(self):
         if self.state["phase"] == "prepared":
@@ -239,6 +257,7 @@ class Job:
         if self.provider == "kaggle":
             status = wait_kaggle(self.ref, self.call, wait)
             self.update(remote_status=status, cleanup="terminal", stopped_at=time.time())
+            self.release_budget()
             if status != "COMPLETE":
                 self.update(phase="failed")
                 raise ProviderError("Kaggle run failed or was cancelled")
@@ -269,14 +288,14 @@ class Job:
             self.update(phase="partial" if missing else "complete", pending=missing)
 
 
-def launch(provider, folder, tasks, submit, **options):
+def launch(provider, folder, tasks, submit, *, call=None, ledger=None, **options):
     prepare(provider, folder, tasks, **options)
-    job = Job(folder)
     if submit:
         with FileLock(str(folder / "cloud.lock"), timeout=0):
-            job = Job(folder)
+            job = Job(folder, call=call, ledger=ledger)
             job.submit()
-    return job
+            return job
+    return Job(folder, call=call, ledger=ledger)
 
 
 def main():

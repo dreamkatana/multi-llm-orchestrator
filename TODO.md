@@ -51,7 +51,7 @@
 - [x] Install the Kaggle CLI for the current user, authenticate, read both quota pools and submit a private notebook.
 - [x] Confirm Kaggle accelerator allocation (`2x Tesla T4`, `qwen3.6:35b` resident across `11869+11105 MiB` VRAM) and final state (`complete`, `cleanup: terminal`, `pending: 0`).
 - [x] Add `setup_omniroute.sh`, start OmniRoute v3.8.56 (`:20128`), register `local-npu`, `local-gpu`, `orchestrator` (`:8765`) and `codex` inside `~/.omniroute/` (zero-fork), and verify `WORKERS=groq,omni,npu` `q12` (`12/12` strict in `4.7 s`). Excluded Lightning AI, GitHub Models (retired Jul 2026), Mistral direct API (`402`) and Cerebras.
-- [ ] Add an opt-in `--allow-pool` flag to `hybrid.py` so hybrid batches can use OmniRoute workers alongside Colab and Kaggle while preserving `local_registry()` as default for existing offline tests.
+- [x] Add an opt-in `--allow-pool` flag to `hybrid.py` and upstream-prefix slot isolation on OmniRoute (`:20128`) in `capacity.py` (`80/80` offline tests passing). Verified live 30-task full-fleet run (`hybrid-fleet-q30`) across **all 7 backends simultaneously** (`groq` 11/11, `codex` 4/4, `colab 1xT4` 4/4, `kaggle 2xT4 qwen3.6:35b` 4/4, `local-gpu 9B` 2/2, `local-npu 4B` 2/3, `gemini-3.8-flash` 0/2 -> **`27/30` strict**, `0` pending, `active_reservations: []`).
 
 ## Fases seguintes
 

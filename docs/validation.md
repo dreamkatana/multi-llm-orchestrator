@@ -27,10 +27,10 @@ The same public README and response rubric were submitted to Colab and Kaggle. E
 
 The five exact fields were the offline test command, first inference command, status command, resume command and cloud approval. Prerequisite remarks were reviewed qualitatively. The Colab model selected the wrong offline command, omitted the worker prefix twice and answered that cloud approval was unnecessary. The same-model NPU comparison improved from three exact fields to five after the revision. The final README also includes a Python version check and an explicit local GPU endpoint check. This was a small onboarding check with one generation per version and device.
 
-<!-- Kaggle review result -->
+The Kaggle notebook was still queued when the local collector was stopped at the operator's request. The installed CLI offers no cancel operation. This check has no Kaggle score. The earlier completed Kaggle capacity and hybrid measurements remain in the table above.
 
 ## Release verification
 
-The full optional-dependency suite passed 84 tests after moving them to `tests/` (9.27 s). The README command walkthrough in an isolated loopback fixture returned 3/3 responses, displayed zero pending tasks, and sent zero extra inference requests on resume. The historical dashboard remains byte-for-byte identical. The published GitHub Actions runner may skip cases that require optional packages.
+The full optional-dependency suite passed 84 tests after moving them to `tests/` (9.27 s). The README command walkthrough in an isolated loopback fixture returned 3/3 responses, displayed zero pending tasks, and sent zero extra inference requests on resume. The historical dashboard remains byte-for-byte identical. GitHub Actions passed before promoting the release to main. Chromium verified the published landing page and navigation to the benchmark report at 390 px and 1440 px.
 
 Costs and quota choices are manual. The report uses reported timings and token counts where present. It does not estimate savings or extrapolate from single requests. Start real work with a small manifest, preserve accepted outputs and evaluate larger batches using task-specific checks.

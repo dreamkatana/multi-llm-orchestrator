@@ -6,12 +6,12 @@ run_dir="$root/.runs/runtime"
 python_bin="${ORCHESTRATOR_PYTHON:-$root/.venv/bin/python}"
 umask 077
 mkdir -p "$run_dir"
-pids=()
+declare -A services=()
 
 stop_started_services() {
-    if (( ${#pids[@]} > 0 )); then
-        kill "${pids[@]}" 2>/dev/null || true
-        wait "${pids[@]}" 2>/dev/null || true
+    if (( ${#services[@]} > 0 )); then
+        kill "${!services[@]}" 2>/dev/null || true
+        wait "${!services[@]}" 2>/dev/null || true
     fi
 }
 trap stop_started_services EXIT
@@ -28,22 +28,61 @@ else
     echo "NPU endpoint unavailable. Start your local server if you need it."
 fi
 
-if endpoint_ready http://127.0.0.1:8088/v1/models; then
-    echo "GPU endpoint is responding."
-elif [[ -n ${ORCHESTRATOR_GPU_SCRIPT:-} ]]; then
-    [[ -f "$ORCHESTRATOR_GPU_SCRIPT" ]] || { echo "GPU launcher does not exist." >&2; exit 2; }
-    bash "$ORCHESTRATOR_GPU_SCRIPT" >"$run_dir/gpu.log" 2>&1 &
-    pids+=("$!")
-    echo "GPU launcher started. Check .runs/runtime/gpu.log for readiness."
+listening() {
+    ss -H -ltn "sport = :$1" | grep -q LISTEN
+}
+
+gpu_script="${ORCHESTRATOR_GPU_SCRIPT:-$run_dir/gpu.sh}"
+if ! listening 8088; then
+    if [[ -f "$gpu_script" ]]; then
+        bash "$gpu_script" >"$run_dir/gpu.log" 2>&1 &
+        gpu_pid=$!
+        services[$gpu_pid]=GPU
+        echo "Loading GPU model..."
+    else
+        echo "GPU launcher missing. Set ORCHESTRATOR_GPU_SCRIPT."
+    fi
 fi
 
-if ! ss -H -ltn 'sport = :8765' | grep -q LISTEN; then
+if ! listening 20128; then
+    if command -v omniroute >/dev/null; then
+        OMNIROUTE_SERVER_HOST=127.0.0.1 omniroute serve --port 20128 --no-open --no-tray >"$run_dir/omniroute.log" 2>&1 &
+        omni_pid=$!
+        services[$omni_pid]=OmniRoute
+        echo "Starting OmniRoute..."
+    else
+        echo "OmniRoute missing from PATH."
+    fi
+fi
+
+if ! listening 8765; then
     WORKERS="${WORKERS:-gpu,npu}" "$python_bin" "$root/ide_server.py" --port 8765 \
         >"$run_dir/ide_server.log" 2>&1 &
-    pids+=("$!")
-    echo "Editor bridge starting. Check .runs/runtime/ide_server.log."
+    services[$!]="Editor bridge"
 fi
 
-if (( ${#pids[@]} > 0 )); then
-    wait -n "${pids[@]}"
-fi
+check_service() {
+    local name=$1 url=$2 pid=$3 deadline=$((SECONDS + 90))
+    until endpoint_ready "$url"; do
+        if [[ -z $pid ]] || ! kill -0 "$pid" 2>/dev/null || (( SECONDS >= deadline )); then
+            echo "$name not ready. Check $run_dir."
+            return
+        fi
+        sleep 1
+    done
+    echo "$name is ready ($url)."
+}
+
+check_service GPU http://127.0.0.1:8088/health "${gpu_pid:-}"
+check_service OmniRoute http://127.0.0.1:20128/v1/models "${omni_pid:-}"
+
+echo "Ctrl+C stops only services started here."
+while (( ${#services[@]} )); do
+    for pid in "${!services[@]}"; do
+        if ! kill -0 "$pid" 2>/dev/null; then
+            echo "${services[$pid]} stopped. Check $run_dir."
+            unset 'services[$pid]'
+        fi
+    done
+    if (( ${#services[@]} )); then wait -n || true; fi
+done

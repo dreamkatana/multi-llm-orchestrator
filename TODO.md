@@ -1,5 +1,7 @@
 # Release checklist
 
+- [x] Start the configured GPU launcher and OmniRoute together and preserve existing services on exit.
+
 - [x] Diagnose the Kilo Code compaction loop and verify both local MCP workers independently.
 - [x] Verify Kilo Code mode via the extension CLI with OmniRoute and both MCP workers.
 - [x] Return per-task latency and token metrics in MCP inference responses and expose `fleet_infer`, `colab_infer` (persistent warm session with 2h inactivity watchdog), `hybrid_infer` (direct sync-wait), `job_status` and `job_stop`.

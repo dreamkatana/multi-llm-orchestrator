@@ -2,7 +2,7 @@
 
 Run the commands below from the repository root. Start the model servers appropriate to your machine.
 
-On Linux, `bash scripts/start_services.sh` checks the existing local inference endpoints and starts the editor bridge when needed. Set `ORCHESTRATOR_GPU_SCRIPT` to an existing GPU launcher if you want it to start your GPU server as well. The helper leaves existing services in place and terminates the processes it started on Ctrl+C. Start OmniRoute separately if using the gateway.
+On Linux, run `bash scripts/start_services.sh` or the root shortcut `bash start_services.sh`. The launcher checks the NPU, starts the editor bridge and runs OmniRoute on loopback if installed on PATH. For GPU startup, place a private Bash launcher at `.runs/runtime/gpu.sh` or set `ORCHESTRATOR_GPU_SCRIPT` to its path. Use `exec` to run the GPU server in the foreground on 127.0.0.1:8088. Keep this terminal open while using Kilo. Check the GPU and gateway readiness messages before sending work. Ctrl+C stops only processes started by this invocation. Logs are under `.runs/runtime/`.
 
 ## Local routing
 

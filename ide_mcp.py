@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import Any, Required, TypedDict
+from typing import Any, Literal, Required, TypedDict
 from uuid import uuid4
 
 from filelock import FileLock, Timeout
@@ -40,7 +40,7 @@ class HybridTask(TypedDict, total=False):
     id: Required[str]
     prompt: Required[str]
     max_tokens: int
-    task_type: str
+    task_type: Literal["code", "math", "planning", "data", "classification", "documentation"]
     worker: str
 
 

@@ -283,12 +283,15 @@ def stop_warm(folder: Path, *, reason: str = "stopped", call=None, ledger: Ledge
         state = read_session(folder)
         if state is None:
             return dict(action="no_session", cleanup="not_started")
-        if reason != "expired_idle":
-            _stop_watchdog(state, folder)
+        if reason == "expired_idle" and (state.get("phase") != "ready"
+                                         or time.time() < (state.get("expires_at") or 0)):
+            return dict(action="not_expired")
         if state.get("cleanup") == "released":
             return dict(action="already_released", session=state["session"], cleanup="released")
         name = state["session"]
         stop_colab(name, runner)
+        if reason != "expired_idle":
+            _stop_watchdog(state, folder)
         if managed and ledger is None:
             ledger = Ledger()
         if ledger is not None:
@@ -422,6 +425,7 @@ def ensure_warm(
             expires_at=now_ready + idle_timeout_seconds,
         )
         if spawn_watchdog:
+            _write_session(folder, state)
             state["watchdog_pid"] = _spawn_watchdog(folder)
         _write_session(folder, state)
         return state, False
@@ -562,16 +566,12 @@ def run_watchdog(folder: Path, *, poll_seconds: float = 15.0) -> int:
         remaining = expires_at - time.time()
         if remaining <= 0:
             try:
-                with FileLock(str(folder / "colab_warm.lock"), timeout=30):
-                    fresh = read_session(folder)
-                    if not fresh or fresh.get("phase") != "ready" or fresh.get("cleanup") == "released":
-                        return 0
-                    if time.time() < (fresh.get("expires_at") or 0):
-                        continue
-            except Timeout:
-                time.sleep(5.0)
+                result = stop_warm(folder, reason="expired_idle")
+                if result["action"] == "not_expired":
+                    continue
+            except (Timeout, ProviderError):
+                time.sleep(15.0)
                 continue
-            stop_warm(folder, reason="expired_idle")
             return 0
         time.sleep(min(poll_seconds, max(0.5, remaining)))
 

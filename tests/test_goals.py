@@ -83,3 +83,49 @@ class GoalTests(unittest.TestCase):
         self.add([dict(id="a",prompt="one")])
         with patch.dict(os.environ,GOAL_WEIGHTS='{"npu":99}'):
             self.assertEqual(self.drain(lambda *a: ("ok",{}))["results"]["a"]["worker"], "npu")
+
+    def test_controller_interruption_and_kilo_events(self):
+        self.add([dict(id="saved",prompt="one"),dict(id="left",prompt="two")])
+        with self.db:
+            self.db.execute("UPDATE jobs SET answer='ok',worker='gpu' WHERE name='goal-test/saved'")
+            self.db.execute("INSERT INTO events VALUES('goal-test/left','gpu','gpu',1,NULL,NULL,'{}')")
+        goals.record_kilo(self.db, [
+            '{"type":"tool_use","part":{"tool":"mcp_orchestrate_goal","state":{"input":{"job_id":"goal-test"},"status":"completed"}}}',
+            '{"type":"step_finish","part":{"tokens":{"total":25}}}'])
+        calls = []
+        def send(folder,role,ep,task):
+            calls.append(task["id"])
+            return "ok", {}
+        r = self.drain(send)
+        self.assertEqual(calls, ["left"])
+        self.assertEqual(r["report"]["coordinator"]["total"],25)
+        self.assertEqual(r["report"]["recovered"],["left"])
+
+    def test_gpu_fallback_only_after_confirmed_refusal(self):
+        from tests.test_cloud import FakeCLI
+        fake = FakeCLI()
+        fake.units = 20
+        requested = []
+        def run(*args, **kwargs):
+            if args[1] == "new":
+                requested.append(args[-1])
+                if args[-1] == "H100":
+                    raise goals.warm.AcceleratorRefused("rejected")
+            return fake(*args, **kwargs)
+        with patch.dict(os.environ, GOAL_GPUS="H100,T4"):
+            state, _ = goals.warm.ensure_warm(self.folder,colab_gpu="auto",call=run,spawn_watchdog=False)
+        self.assertEqual(requested,["H100","T4"])
+        self.assertEqual(state["colab_gpu"], "T4")
+        self.assertEqual(len(fake.sessions),1)
+
+    def test_watchdog_rechecks_expiry_and_survives_unconfirmed_stop(self):
+        warm = goals.warm
+        warm._write_session(self.folder, dict(session="test", phase="ready",
+                                              expires_at=time.time()+60, cleanup="unconfirmed"))
+        with patch.object(warm, "stop_colab", side_effect=warm.ProviderError("busy")) as stop, \
+                patch.object(warm, "_stop_watchdog") as cancel:
+            self.assertEqual(warm.stop_warm(self.folder, reason="expired_idle")["action"], "not_expired")
+            stop.assert_not_called()
+            with self.assertRaises(warm.ProviderError):
+                warm.stop_warm(self.folder)
+            cancel.assert_not_called()

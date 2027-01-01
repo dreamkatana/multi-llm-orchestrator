@@ -32,14 +32,18 @@ def database(folder):
         CREATE TABLE IF NOT EXISTS goals(id TEXT PRIMARY KEY, project TEXT, workers TEXT, phase TEXT);
         CREATE TABLE IF NOT EXISTS events(name TEXT, role TEXT, preferred TEXT, started REAL,
             ended REAL, error TEXT, meta TEXT);
+        CREATE TABLE IF NOT EXISTS coordinator(id TEXT PRIMARY KEY, summary TEXT);
         CREATE INDEX IF NOT EXISTS history ON events(name);
     """)
     return db
 
 
 def submit(db, gid, project, tasks, workers=None, resume=False):
+    policy()
     if not gid.startswith("goal-") or not ID.fullmatch(gid) or not ID.fullmatch(project):
         raise ValueError("Invalid goal or project ID")
+    if not tasks and not resume:
+        raise ValueError("Use job_status to inspect an existing goal")
     if len(tasks) > 64 or len(json.dumps(tasks).encode()) > MAX_BODY:
         raise ValueError("Goal submission too large")
     with db:
@@ -100,6 +104,34 @@ def start(folder):
             pass
 
 
+def record_kilo(db, stream):
+    """Import one isolated Kilo run, retaining counters only."""
+    ids, calls, tokens = set(), Counter(), []
+    for line in stream:
+        event = json.loads(line)
+        part = event.get("part", {})
+        if event["type"] == "step_finish" and "tokens" in part:
+            tokens.append(part["tokens"])
+        if event["type"] == "tool_use":
+            state = part["state"]
+            for tool in ("orchestrate_goal", "job_status", "job_stop"):
+                if part["tool"].endswith("_" + tool):
+                    ids.add(state["input"].get("job_id"))
+                    calls[tool + "_" + state["status"]] += 1
+    if len(ids) != 1 or not calls["orchestrate_goal_completed"]:
+        raise ValueError("Expected one explicit goal per Kilo run")
+    gid = ids.pop()
+    summary = dict(calls=dict(calls), steps=len(tokens))
+    for k in ("input", "output", "total"):
+        if tokens and all(type(t.get(k)) is int for t in tokens):
+            summary[k] = sum(t[k] for t in tokens)
+    with db:
+        if not db.execute("SELECT 1 FROM goals WHERE id=?", (gid,)).fetchone():
+            raise ValueError("Unknown goal")
+        db.execute("INSERT OR REPLACE INTO coordinator VALUES(?,?)", (gid,json.dumps(summary)))
+    return summary
+
+
 def status(db, gid, stop=False, answers=True):
     with db:
         db.execute("BEGIN IMMEDIATE" if stop else "BEGIN")
@@ -108,6 +140,7 @@ def status(db, gid, stop=False, answers=True):
         row = db.execute("SELECT project,phase FROM goals WHERE id=?", (gid,)).fetchone()
         if not row:
             raise ValueError("Unknown goal")
+        coordinator = db.execute("SELECT summary FROM coordinator WHERE id=?", (gid,)).fetchone()
         results, pending, attempts = {}, [], []
         for key,answer,worker in db.execute("SELECT name,answer,worker FROM jobs WHERE name GLOB ?", (gid+"/*",)):
             tid = key.split("/")[1]
@@ -141,8 +174,11 @@ def status(db, gid, stop=False, answers=True):
                   distribution={k:round(100*v/len(results),2) for k,v in counts.items()},
                   busy_seconds=dict(busy), idle_in_window={k:elapsed-v for k,v in busy.items()},
                   peak_parallelism=peak, mean_parallelism=sum(busy.values())/elapsed if elapsed else None,
-                  coordinator_tokens=None, validated=None)
+                  coordinator=json.loads(coordinator[0]) if coordinator else None, validated=None)
     report["startup"] = [a for a in attempts if not a["task"]]
+    for event in report["startup"]:
+        if event["ended"]:
+            event["seconds"] = event["ended"] - event["started"]
     report["attempts"] = [a for a in attempts if a["task"]]
     for field in ("input_tokens", "output_tokens"):
         counts_reported = [a[field] for a in attempts if a.get(field) is not None]
@@ -158,7 +194,10 @@ def export_reports(db, folder):
         projects.setdefault(project, []).append(dict(job_id=gid, phase=item["phase"],
                                                      completed=item["report"]["completed"],
                                                      failures=item["report"]["failures"],
-                                                     distribution=item["report"]["distribution"]))
+                                                     distribution=item["report"]["distribution"],
+                                                     coordinator=item["report"]["coordinator"],
+                                                     input_tokens=item["report"]["input_tokens"],
+                                                     output_tokens=item["report"]["output_tokens"]))
     for project, items in projects.items():
         atomic(folder/("project-"+project+".json"), json.dumps(items, indent=2))
 
@@ -194,14 +233,23 @@ def compatible(role, task):
             and (role != "npu" or preference(task["prompt"],task.get("task_type")) != "gpu"))
 
 
-def drain(db, folder):
+def policy():
     weights = WEIGHTS | json.loads(os.getenv("GOAL_WEIGHTS","{}"))
     if weights.keys() != WEIGHTS.keys() or any(type(v)!=int or v<=0 for v in weights.values()):
         raise ValueError("Invalid GOAL_WEIGHTS")
+    for role in WEIGHTS:
+        if int(os.getenv(role.upper()+"_CONTEXT", "4096")) < 1:
+            raise ValueError("Invalid worker context")
+    return weights
+
+
+def drain(db, folder):
+    weights = policy()
     quality = fleet.quality_history()
     endpoints, futures, tried, cooldown, speed = {}, {}, Counter(), Counter(), {}
     assigned = Counter()
     initialized = set()
+    gateway_attempts = 0
     with db:
         db.execute("UPDATE events SET error='interrupted' WHERE ended IS NULL AND error IS NULL")
     with ThreadPoolExecutor(max_workers=len(WEIGHTS)+1) as pool:
@@ -243,6 +291,10 @@ def drain(db, folder):
                     ON goals.id=substr(name,1,instr(name,'/')-1)
                     WHERE phase='running' AND answer IS NULL ORDER BY priority,seq"""))
                 pending = {key for key,_,_ in rows}
+                if ("gateway" in initialized and gateway_attempts < 2 and "gateway" not in busy
+                        and not {"groq", "nvidia"}.intersection(endpoints)
+                        and cooldown["gateway"] <= time.time()):
+                    initialized.remove("gateway")
                 for gid, roles in allowed.items():
                     if not any(k.startswith(gid+"/") for k in pending):
                         db.execute("UPDATE goals SET phase='complete' WHERE id=?", (gid,))
@@ -258,15 +310,17 @@ def drain(db, folder):
                             except ValueError:
                                 pass
                         else:
+                            if source == "gateway":
+                                gateway_attempts += 1
                             t = time.time()
                             ev = db.execute("INSERT INTO events VALUES(?,?,?,?,NULL,NULL,'{}')",
                                             (gid+"/",source,source,t)).lastrowid
                             futures[pool.submit(prepare,folder,source)] = gid+"/",source,ev,t
                 pressure = under_pressure() if rows else False
                 cooling = False
+                # Preserve priority and leave scarce compatible slots for constrained tasks.
+                ready = []
                 for key,raw,level in rows:
-                    if endpoints and busy >= endpoints.keys():
-                        break
                     gid = key.split("/")[0]
                     task = json.loads(raw)
                     if key in claimed or any(gid+"/"+d in pending for d in task.get("depends_on",[])):
@@ -276,6 +330,9 @@ def drain(db, folder):
                                   and not (pressure and level>2 and r in ("gpu","npu"))]
                     if not candidates:
                         continue
+                    ready.append((level, len(candidates), key, task, candidates))
+                ready.sort(key=lambda row: row[:2])
+                for _, _, key, task, candidates in ready:
                     hint = preference(task["prompt"], task.get("task_type"))
                     def score(r):
                         model = getattr(endpoints[r],"model",None)
@@ -288,13 +345,16 @@ def drain(db, folder):
                         cooling |= any(r not in busy for r in candidates)
                         continue
                     role = max(free,key=score)
-                    assigned[pref] += 1
+                    assigned[role] += 1
                     busy.add(role)
                     tried[key,role] += 1
                     t = time.time()
                     ev = db.execute("INSERT INTO events VALUES(?,?,?,?,NULL,NULL,?)",
                                     (key,role,pref,t,json.dumps(dict(model=getattr(endpoints[role],"model",None))))).lastrowid
                     futures[pool.submit(infer,folder,role,endpoints[role],task)] = key,role,ev,t
+                if (gateway_attempts == 1 and cooldown["gateway"] > time.time()
+                        and any(allowed[k.split("/")[0]] & {"groq","nvidia"} for k in pending)):
+                    cooling = True
                 if not futures and not cooling:
                     db.execute("UPDATE goals SET phase='pending' WHERE phase='running'")
                     return
@@ -307,9 +367,19 @@ def drain(db, folder):
 if __name__ == "__main__":
     os.umask(0o077)
     folder = Path(sys.argv[1])
+    if sys.argv[2:] == ["--kilo-events"]:
+        with FileLock(str(folder/"consumer.lock"), timeout=0), closing(database(folder)) as db:
+            print(json.dumps(record_kilo(db, sys.stdin)))
+            export_reports(db, folder)
+        raise SystemExit
     with FileLock(str(folder/"consumer.lock")) as lock, closing(database(folder)) as db:
         while True:
-            drain(db,folder)
+            try:
+                drain(db,folder)
+            except Exception:
+                with db:
+                    db.execute("UPDATE goals SET phase='pending' WHERE phase='running'")
+                raise
             export_reports(db,folder)
             with FileLock(str(folder/"launch.lock")):
                 if not db.execute("SELECT 1 FROM goals WHERE phase='running'").fetchone():

@@ -23,4 +23,4 @@ async def submit(manifest):
 
 
 if __name__ == "__main__":
-    asyncio.run(submit(json.load(sys.stdin)))
+    asyncio.run(asyncio.wait_for(submit(json.load(sys.stdin)), timeout=30))

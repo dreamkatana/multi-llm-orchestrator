@@ -1,6 +1,6 @@
 # Multi-LLM Orchestrator
 
-Run independent LLM tasks across local hardware and approved cloud providers. The coordinator keeps completed results, retries unfinished work on available workers, and records the model and tokens used. Use the same task manifest to compare quality and latency.
+Run independent LLM tasks across local GPUs and NPUs, reviewed OmniRoute models and warm Google Colab. The MCP server and CLI keep completed results, retry unfinished work on available workers and record the actual models and tokens used.
 
 [Project website](https://dreamkatana.github.io/multi-llm-orchestrator/) · [Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Validation report](docs/validation.md)
 
@@ -42,12 +42,19 @@ Inspect `.runs/first-run/results.json`. Use a new folder for a new manifest. Sel
 |---|---|
 | Run or resume a finite manifest | [`batch.py`](docs/guides/operations.md) |
 | Keep a private local queue with priorities | [`task_queue.py`](docs/guides/operations.md#local-sqlite-queue) |
-| Send work from Cline or Antigravity | [Editor setup](docs/guides/operations.md#editor-clients) |
+| Delegate a development goal through MCP | [Distributed development](docs/guides/operations.md#distributed-development) |
+| Send work from an editor | [Editor setup](docs/guides/operations.md#editor-clients) |
 | Use reviewed local and free models through OmniRoute | [Gateway workflow](OMNIROUTE.md) |
 | Pick explicit task IDs for finite Colab or Kaggle jobs | [Cloud operations](CLOUD_PROVIDERS.md#hybrid-batches) |
 | Repeat a controlled benchmark | [Benchmark plan](benchmarks/v2/Plano_Benchmark_LLM_v2.md) |
 
 Keep credentials, editor configuration, receipts and generated outputs in ignored directories (`.runs/`, `.env`). Generated code requires isolated validation before execution.
+
+## Delegate from an editor
+
+Register `ide_mcp.py` in Kilo Code, Antigravity or Codex and use the `distributed-development` skill. The `orchestrate_goal` tool accepts independent tasks, returns a goal ID immediately, and lets you append more work to the same queue. Use `job_status` to check workers, results and telemetry.
+
+On Linux, `bash start_services.sh` starts the configured local services and requests a warm Colab A100 in the background. Set `ORCHESTRATOR_START_COLAB=0` for local startup only. See the [operating guide](docs/guides/operations.md) for the session replacement policy, the 12-hour inactivity window and editor setup.
 
 ## Give this README to a coding assistant
 

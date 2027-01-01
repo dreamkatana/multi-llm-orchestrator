@@ -177,7 +177,7 @@ class EditorTests(unittest.TestCase):
                 async with ClientSession(read, write) as session:
                     await session.initialize()
                     names = {t.name for t in (await session.list_tools()).tools}
-                    self.assertEqual(names, {"local_status", "local_infer", "fleet_infer",
+                    self.assertEqual(names, {"orchestrate_goal", "local_status", "local_infer", "fleet_infer",
                                              "colab_infer", "hybrid_infer", "job_status", "job_stop"})
                     reply = await session.call_tool("local_infer", {"prompts": ["Write code", "Extract JSON"]})
                     self.assertFalse(reply.isError)

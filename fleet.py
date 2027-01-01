@@ -101,6 +101,12 @@ def quota_summary(*, include_cloud=False):
     return result
 
 
+def quality_history():
+    with (ROOT / "benchmarks/v2/fleet_summary.csv").open(newline="", encoding="utf-8") as handle:
+        return {r["model"]: int(r["correct"]) / int(r["total"])
+                   for r in csv.DictReader(handle) if r["correct"] and r["total"]}
+
+
 def pool(models, quotas):
     """Choose one measured model per provider. Keep subscription accounts reserved."""
     now = datetime.now(timezone.utc)
@@ -109,9 +115,7 @@ def pool(models, quotas):
         if key:
             os.environ["OMNI_API_KEY"] = key
     available = {}
-    with (ROOT / "benchmarks/v2/fleet_summary.csv").open(newline="", encoding="utf-8") as handle:
-        quality = {r["model"]: int(r["correct"]) / int(r["total"])
-                   for r in csv.DictReader(handle) if r["correct"] and r["total"]}
+    quality = quality_history()
     candidates = (("gpu", GPU, "local"), ("npu", NPU, "local"),
                   ("groq", GROQ_CODE, "free"), ("nvidia", NVIDIA, "free"))
     for role, model, expected in candidates:

@@ -316,6 +316,24 @@ def ensure_warm(
     spawn_watchdog: bool = True,
 ) -> tuple[dict[str, Any], bool]:
     """Ensure a warm Colab session is ready. Returns (state, warm_reused). Caller holds lock."""
+    if colab_gpu == "auto":
+        order = os.getenv("GOAL_GPUS", "H100,A100,G4,L4,T4").split(",")
+        if len(set(order)) != len(order) or not set(order) <= set(cloud.COLAB_GPUS):
+            raise ValueError("Invalid GOAL_GPUS")
+        previous = read_session(folder)
+        if previous and previous.get("cleanup") != "released":
+            if previous["phase"] == "ready":
+                order = [previous["colab_gpu"]]
+            elif previous["phase"] != "rejected":
+                raise ProviderError("Reconcile pending Colab assignment first")
+        for gpu in order:
+            try:
+                return ensure_warm(folder, colab_gpu=gpu, idle_timeout_seconds=idle_timeout_seconds,
+                                   max_units=max_units, call=call, ledger=ledger, spawn_watchdog=spawn_watchdog)
+            except AcceleratorRefused:
+                if read_session(folder)["cleanup"] != "released":
+                    raise
+        raise ProviderError("No requested Colab accelerator available")
     if colab_gpu not in cloud.COLAB_GPUS:
         raise ValueError(f"Unsupported colab_gpu: {colab_gpu}")
     if type(idle_timeout_seconds) is not int or not 60 <= idle_timeout_seconds <= 43200:
@@ -409,6 +427,10 @@ def ensure_warm(
         return state, False
     except AcceleratorRefused:
         state.update(phase="rejected")
+        if not colab_sessions(runner) and not quota("colab", runner)["active"]:
+            if ledger is not None:
+                ledger.close(session_name, actual=0)
+            state.update(cleanup="released")
         _write_session(folder, state)
         raise
     except BaseException:
@@ -439,6 +461,7 @@ def colab_warm_infer(
     call=None,
     ledger: Ledger | None = None,
     spawn_watchdog: bool = True,
+    expected_session: str | None = None,
 ) -> dict[str, Any]:
     """Run prompts on a persistent warm Colab GPU session (booting on first call, instant thereafter)."""
     runner = call or cli
@@ -446,15 +469,16 @@ def colab_warm_infer(
     started_total = time.monotonic()
 
     with FileLock(str(folder / "colab_warm.lock"), timeout=660):
-        state, warm_reused = ensure_warm(
-            folder,
-            colab_gpu=colab_gpu,
-            idle_timeout_seconds=idle_timeout_seconds,
-            max_units=max_units,
-            call=call,
-            ledger=ledger,
-            spawn_watchdog=spawn_watchdog,
-        )
+        if expected_session:
+            current = read_session(folder)
+            if (not current or current["session"] != expected_session or current["phase"] != "ready"
+                    or expected_session not in colab_sessions(runner)):
+                raise ProviderError("Warm session ended")
+            state, warm_reused = current, True
+        else:
+            state, warm_reused = ensure_warm(
+                folder, colab_gpu=colab_gpu, idle_timeout_seconds=idle_timeout_seconds,
+                max_units=max_units, call=call, ledger=ledger, spawn_watchdog=spawn_watchdog)
         session_name = state["session"]
         req_id = "req-" + uuid4().hex[:10]
         tasks = {str(i): (p, max_tokens) for i, p in enumerate(prompts)}
@@ -470,7 +494,8 @@ def colab_warm_infer(
         finally:
             script_path.unlink(missing_ok=True)
 
-        if receipt.get("job") != session_name or not isinstance(receipt.get("results"), dict):
+        if (receipt.get("job") != session_name or (expected_session and receipt.get("req_id") != req_id)
+                or not isinstance(receipt.get("results"), dict)):
             raise ProviderError("Invalid warm Colab inference receipt")
 
         req_elapsed = round(time.monotonic() - t_req, 6)

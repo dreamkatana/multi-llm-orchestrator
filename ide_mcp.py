@@ -1,5 +1,6 @@
 """MCP tools for local, reviewed-fleet, warm Colab, and hybrid orchestration."""
-from contextlib import redirect_stdout
+from contextlib import redirect_stdout, closing
+import goals
 import json
 import os
 from pathlib import Path
@@ -329,6 +330,33 @@ def _stop_hybrid_job(job_id: str, folder: Path, recover_local: bool) -> dict[str
     )
 
 
+class GoalTask(HybridTask, total=False):
+    priority: int
+    depends_on: list[str]
+
+
+@mcp.tool()
+def orchestrate_goal(project: str, goal: str | None = None, tasks: list[GoalTask] | None = None,
+                     job_id: str | None = None, workers: list[str] | None = None,
+                     resume: bool = False) -> dict[str, Any]:
+    """Queue a goal or independent tasks asynchronously. Default uses free fleet and warm Colab.
+    Supply a stable goal-... job_id to deduplicate, append tasks or explicitly resume pending work.
+    Workers restrict placement. Dependencies gate execution. Poll job_status and validate untrusted answers.
+    """
+    if goal is not None:
+        if tasks is not None:
+            raise ValueError("Provide either goal or tasks")
+        tasks = [dict(id="goal", prompt=goal)]
+    gid = job_id or "goal-" + uuid4().hex[:16]
+    if not JOB_ID_RE.fullmatch(gid) or (_jobs_root()/gid).exists():
+        raise ValueError("Invalid or occupied goal ID")
+    folder = _state_dir() / "goals"
+    with closing(goals.database(folder)) as db:
+        if goals.submit(db, gid, project, tasks or [], workers, resume):
+            goals.start(folder)
+        return goals.status(db, gid, answers=False)
+
+
 @mcp.tool()
 def local_status() -> dict[str, Any]:
     """Return configured local models, passive memory readings, and warm Colab state. No inference."""
@@ -518,6 +546,8 @@ def hybrid_infer(
             owner = _discover_kaggle_owner()
 
         ident = job_id or ("hyb-" + uuid4().hex[:12])
+        if ident.startswith("goal-"):
+            raise ValueError("Reserved goal prefix")
         folder = _job_folder(ident, must_exist=False)
         if folder.exists():
             raise ValueError(f"Job ID already exists: {ident}")
@@ -548,17 +578,22 @@ def hybrid_infer(
 
 @mcp.tool()
 def job_status(job_id: str | None = None, reconcile: bool = False, wait_seconds: int = 5) -> dict[str, Any]:
-    """Inspect the warm Colab session and managed hybrid jobs, or reconcile a submitted job."""
+    """For goal- IDs pass only job_id to get progress, answers and telemetry. Hybrid wait_seconds is 1..120."""
     if type(reconcile) is not bool or type(wait_seconds) is not int or not 1 <= wait_seconds <= 120:
         raise ValueError("Invalid reconcile or wait_seconds argument")
 
     with redirect_stdout(sys.stderr):
+        if job_id and job_id.startswith("goal-") and JOB_ID_RE.fullmatch(job_id) and not (_jobs_root()/job_id).is_dir():
+            with closing(goals.database(_state_dir()/"goals")) as db:
+                return goals.status(db, job_id)
         if job_id in WARM_ALIASES:
             return dict(colab_warm=warm_status(_warm_dir(), check_remote=True))
 
         if job_id is None:
             base = _jobs_root()
-            summaries = []
+            with closing(goals.database(_state_dir()/"goals")) as db:
+                summaries = [dict(job_id=k, project=p, phase=v) for k,p,v in
+                             db.execute("SELECT id,project,phase FROM goals")]
             for entry in sorted(base.iterdir()):
                 if entry.is_dir() and not entry.is_symlink() and (entry / "hybrid.json").is_file():
                     try:
@@ -601,6 +636,12 @@ def job_stop(job_id: str = "all", recover_local: bool = False) -> dict[str, Any]
     if type(recover_local) is not bool:
         raise ValueError("recover_local must be a boolean")
 
+    if job_id.startswith("goal-") and JOB_ID_RE.fullmatch(job_id) and not (_jobs_root()/job_id).is_dir():
+        with closing(goals.database(_state_dir()/"goals")) as db:
+            return goals.status(db, job_id, stop=True, answers=False)
+    if job_id == "all":
+        with closing(goals.database(_state_dir()/"goals")) as db, db:
+            db.execute("UPDATE goals SET phase='stopped' WHERE phase='running'")
     with redirect_stdout(sys.stderr):
         if job_id in WARM_ALIASES:
             return dict(colab_warm=stop_warm(_warm_dir()))

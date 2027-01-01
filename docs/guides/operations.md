@@ -63,13 +63,32 @@ All metered requests in a checkout share one slot per local port. An interactive
 
 ## Editor clients
 
-The loopback HTTP bridge (`ide_server.py`) uses only the registered local GPU/NPU workers and never provisions a cloud job. The workspace MCP (`ide_mcp.py`) shares the same local slot limits and private usage records, keeps `local_infer` strictly local, and additionally exposes `fleet_infer` plus two-step supervised hybrid job tools (`hybrid_infer`, `job_status`, `job_stop`). Start the local model servers first. Neither interface executes generated code or tool calls. The client decides what to do with the returned text and may send it to its own model. Check the client's privacy settings and inspect tool requests before approving any action.
+The loopback HTTP bridge (`ide_server.py`) uses only the registered local GPU/NPU workers and never provisions a cloud job. The workspace MCP (`ide_mcp.py`) shares the same local slot limits and private usage records, keeps `local_infer` strictly local, and additionally exposes `fleet_infer` and `colab_infer` plus hybrid job tools (`hybrid_infer`, `job_status`, `job_stop`). Start the local model servers first. Neither interface executes generated code or tool calls. The client decides what to do with the returned text and may send it to its own model. Check the client's privacy settings and inspect tool requests before approving any action.
 
 ### Cline
 
 Run `WORKERS=gpu,npu python ide_server.py` from the repository root. In [Cline's OpenAI Compatible settings](https://docs.cline.bot/provider-config/openai-compatible), set the base URL to `http://127.0.0.1:8765/v1`, use the private value in `.runs/ide/key` and choose model ID `auto`. The bridge generates a local key on first use and never prints it. Keep the key private. Ctrl+C stops the bridge. The model servers remain under your control.
 
 The loopback API supports authenticated `GET /v1/models` and `POST /v1/chat/completions`. The `gpu` and `npu` model IDs are soft preferences. To restrict routing, start with a single entry in `WORKERS`. The response header `X-Local-Worker` identifies the device. Text history, function calls and a single completion are supported. Images and arbitrary provider parameters are outside this subset. The limits are 512 KiB per request and 4096 requested output tokens. Fit the full history and output in the model's actual context window. SSE chunks are emitted after a complete answer so fallback cannot duplicate a partial answer.
+
+### Kilo Code
+
+After [installing the SDK](../../README.md#connect-an-mcp-client), merge this entry into your private `kilo.jsonc`. Replace both absolute paths. Keep your existing model provider and other MCP entries.
+
+```json
+{
+  "mcp": {
+    "multi-llm-orchestrator": {
+      "type": "local",
+      "command": ["/path/to/repo/.venv/bin/python", "/path/to/repo/ide_mcp.py"],
+      "enabled": true,
+      "timeout": 900000
+    }
+  }
+}
+```
+
+Check the connection with `kilo mcp list` and ask the editor to call `local_status`.
 
 ### Antigravity
 

@@ -14,3 +14,9 @@
 - [x] Record the README review, including the stopped Kaggle collector, and verify the published Pages site.
 
 Quotas and costs are managed manually in this version. Optional longer-term enhancements are documented in [ROADMAP.md](ROADMAP.md).
+
+## Distributed goals
+
+- [x] Add shared MCP scheduling, warm Colab admission, cancellation, recovery, a reusable skill and client event accounting.
+- [x] Check Kilo CLI delegation and separate warm Colab reuse with synthetic prompts.
+- [ ] Measure a comparable development workload and late Colab admission on real concurrent work. Reconcile the tool count in the pending README changes before publication.

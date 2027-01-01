@@ -29,3 +29,7 @@ Ollama started cold and reported the Coder weights in GPU memory. Its first resp
 The v1 reference is commit `7681dcd`. It used LangGraph, three deques and optional local Redis state. The original README reported 41.44 s versus 140.29 s across 12 tasks and a peak of 48.68 tokens/s. These are historical figures with different workloads. A 4K context and zram helped manage the Radeon 860M's shared system memory. The reference local stack pairs llama-server Vulkan on port 8088 with Lemonade and FastFlowLM on port 13305.
 
 The original private cloud launcher used Ollama and a public temporary tunnel. Its watchdog stopped the tunnel after an hour of inactivity. The current finite jobs use private provider lifecycle controls and inspect memory per device. The old launcher and credentials remain outside version control.
+
+## Development branch
+
+The eighth MCP tool, orchestrate_goal, shares an asynchronous SQLite scheduler between clients. Use the distributed-development skill and check actual inference events. The [operating guide](docs/guides/operations.md#distributed-development) covers submission, resume and shutdown.

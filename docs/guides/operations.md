@@ -119,3 +119,34 @@ python3 langgraph_pool.py --run-dir .runs/graph-1 --resume --functional
 - `--resume` continues from the saved checkpoint and accepts no new goal.
 - `--functional` runs the isolated Bubblewrap HTTP check on `backend.py` (`functional.py`) and writes `functional.json`. Generated code is never executed on the host when isolation is unavailable.
 - Optional Redis mirroring is disabled by default; set `REDIS_STATE_MIRROR=1` to mirror state under a hashed per-directory key.
+
+## Distributed development
+
+Use the MCP environment from requirements-optional.txt with MCP 1.x. Restart the editor MCP connection after updating the server. Confirm eight tools including orchestrate_goal. Use the same absolute IDE_STATE_DIR for clients sharing a queue. Only share it between trusted clients because job_status can return private answers. A new task has access to the explicit text in its prompt.
+
+The following manifest delegates two tasks locally. Save it outside Git.
+
+```json
+{"project":"demo","job_id":"goal-demo-01","workers":["gpu","npu"],
+ "tasks":[{"id":"cases","prompt":"List three edge cases for integer parsing.","priority":1},
+          {"id":"review","prompt":"Review ambiguity in a positive integer specification.","task_type":"documentation"}]}
+```
+
+Submit through orchestrate_goal or run the following from any workspace with absolute paths. The helper submits through stdio MCP. Use the returned ID for subsequent agent work.
+
+```sh
+/path/to/mcp/python /path/to/repo/skills/distributed-development/submit.py < manifest.json
+```
+
+- A goal string creates a single task. For parallel execution use tasks. Submit up to 64 per call with unique IDs. Reuse the same project and job_id to append. depends_on accepts IDs within this goal and waits for nonempty responses. It never automatically forwards those answers.
+- Omit workers on creation to enable nvidia, colab, groq, gpu and npu. An explicit list is a hard boundary. The task worker field is a preference. Default weights in that order are 51, 25, 14, 6 and 4. Set GOAL_WEIGHTS to a JSON object of positive integers to override individual weights. Shares can diverge immediately with different readiness or throughput. Context admission conservatively counts UTF-8 bytes plus output and 128 overhead against GPU_CONTEXT, NPU_CONTEXT, COLAB_CONTEXT (4096) or GROQ_CONTEXT and NVIDIA_CONTEXT (32768).
+- GOAL_GPUS defaults to H100,A100,G4,L4,T4. Restrict it to acceptable accelerators. Fallback requires a definitive accelerator refusal and confirmed absence. Conflicting or uncertain assignments require inspection. The warm worker uses gpu_plan with measured free memory. A goal finishing during setup can leave a warm session ready for follow-up. Stop it explicitly when finished. The default inactivity timeout is 7200 seconds.
+- Call job_status with job_id alone. On interruption check the private controller.log and remote state. Use orchestrate_goal with project, job_id and resume true. job_stop for a goal prevents new dispatch and allows active calls to finish. Stop shared Colab separately with job_stop("colab") and check job_status("colab"). Never stop another owner's session.
+- The private goals directory contains jobs.sqlite3, per-goal JSON and project summaries exported at controller drain. Live status reads SQLite. Startup events have an empty task ID. Busy time measures reserved request intervals including waits. Idle time covers gaps within the goal request window, including time before a worker joined and time serving other goals. Parallelism measures overlapping requests. Stolen counts successful nonpreferred placements. Token sums cover available counts only. No correctness or savings are inferred.
+- For one isolated Kilo CLI run with an explicit goal ID, import its private JSONL after the controller drains. Run `python goals.py /absolute/IDE_STATE_DIR/goals --kilo-events < events.jsonl`. Only counters are imported. Without client events coordinator usage remains unknown.
+
+### Agent activation
+
+Install the skill by linking the repository's skills/distributed-development directory into ~/.agents/skills for [Kilo](https://kilo.ai/docs/customize/skills) and [Codex](https://developers.openai.com/codex/skills), and ~/.gemini/config/skills for [Antigravity](https://antigravity.google/docs/skills/?tab=ide). Register the same ide_mcp.py server in each client's global MCP configuration.
+
+[Kilo goals](https://kilo.ai/docs/code-with-ai/agents/goals) provide autonomous continuation. [Workflows](https://kilo.ai/docs/customize/workflows), custom agents, global rules and subagents can select instructions and tools. None proves an inference happened. [Kilo plugins](https://kilo.ai/docs/automate/extending/plugins), [Antigravity hooks](https://antigravity.google/docs/hooks/) and [Codex hooks](https://developers.openai.com/codex/hooks) are client-specific integration points. For deterministic activation use the explicit manifest helper as the first workflow step and check its receipt before continuing. This avoids intercepting unrelated prompts. Normal /goal usage remains model-directed.

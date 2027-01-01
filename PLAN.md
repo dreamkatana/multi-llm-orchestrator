@@ -11,3 +11,7 @@ Use the v2 implementation in real projects without local-only restrictions or pe
 - Use short verification runs for changes. Preserve v1 results, original v2 manifests and private state. Record implementation and measurement evidence in the repository guides and private handoff as appropriate.
 
 The [roadmap](ROADMAP.md) records optional improvements that can be assessed after real use.
+
+## Distributed development
+
+Use orchestrate_goal for dynamic work across projects. Start with a stable ID and compact independent tasks, then inspect controller and client events before reporting participation. See [operations](docs/guides/operations.md#distributed-development).

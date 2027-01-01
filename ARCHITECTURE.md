@@ -28,3 +28,13 @@ flowchart LR
 - Token and timing logs stay private. The public report reads only reviewed aggregates. Provider usage and release state are checked independently of answer quality.
 
 See [the contributor map](CONTRIBUTING.md#where-to-start) and [operating guide](docs/guides/operations.md).
+
+## Distributed development goals
+
+All MCP processes using the same private IDE_STATE_DIR share one SQLite queue in goals/. The controller takes a filesystem lock, opens the task_queue jobs table, and records goal policy and attempts alongside it. Each transaction selects ready tasks across projects. Active futures reserve their IDs and worker slots. A successful answer and its event commit together. Inputs are immutable within a goal except for priority promotion. Interrupted work can repeat externally before a commit. Resume explicitly after inspecting status.
+
+The scheduler starts gateway discovery and warm Colab provisioning in parallel with local work. It polls for new arrivals every 150 ms while waiting. Within a priority it considers tasks with fewer eligible workers first. A worker hint and fewer previous failures take precedence over a score based on configurable weight, task specialization, reviewed fleet quality when available, last latency and previous assignments. An idle eligible worker can take pending work immediately. The scheduler retries at most twice per task and worker per drain with a one second cooldown. It defers P3 and P4 locally under memory pressure. Responses remain untrusted.
+
+SQLite fits a single host with remote inference endpoints. [Redis Streams](https://redis.io/docs/latest/develop/data-types/streams/) would add pending entry ownership, acknowledgement, stale claim and duplicate handling. Reconsider them for independent controllers on multiple hosts. Existing local CLI queues, LangGraph artifact checkpoints and finite hybrid manifests keep their own explicit lifecycles. No controller imports private historical work into a new goal.
+
+The [reuse review](ROADMAP.md) informed this design. The existing provider identity checks and capacity slots cover the relevant GPU Router and SOLLOL patterns. The existing LiteLLM adapter, LangGraph checkpointer and explicit OmniRoute catalog remain usable without adding a routing dependency or nested retry policy.

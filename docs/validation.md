@@ -40,3 +40,20 @@ Costs and quota choices are manual. The report uses reported timings and token c
 The extension CLI connected to the workspace MCP. Direct MCP checks identified both configured models and returned correct results on two separate tasks, one per device. With the GPU as the Code mode coordinator, the 4096-token context overflowed three times before any tool call. Check the actual tool events when testing a coordinator. A summary of planned work does not establish delegation.
 
 An isolated Kilo extension CLI run in Code mode used OmniRoute `free-coding` with only the two project MCP tools allowed. In 9.05 seconds it called status once and inference twice. The GPU returned 27 for 13 + 14 and the NPU returned HELLO for an uppercase request. No tasks remained pending. Four coordinator steps reported 12,849 tokens in total, including repeated context. A subsequent multi-step Kilo Code chat coordinated an email validator on the GPU (`qwen3.5-9b`, 4.881 s, 68/60 tokens) and five test cases on the NPU (`qwen3.5-4b-FLM`, 6.749 s, 83/144 tokens), reconciling a TLD edge-case mismatch between the two isolated workers. After expanding `ide_mcp.py` (85 offline tests passing), a live graphical Kilo Code session verified `fleet_infer` across local GPU (`local-gpu/qwen3.5-9b`, 33.73 s, 65/418 tokens) and NVIDIA (`nemotron-3-ultra-550b-a55b`, 1.59 s, 83/277 tokens) with full MCP-reported telemetry, alongside non-submitting `hybrid_infer` (`submit=False`) and `job_status` inspection.
+
+## Distributed goal screen
+
+An isolated Kilo CLI run with OmniRoute free-coding explicitly requested a four-task MCP submission. Client events recorded one completed orchestrate_goal, one invalid status request and one successful status request. Four coordinator steps reported 13,172 tokens including cache reads. This confirms explicit delegation. It does not measure spontaneous delegation by /goal.
+
+| Worker | Model | Input / output tokens | Request seconds |
+|---|---|---:|---:|
+| GPU | Qwen3.5 9B | 15 / 2 | 1.363 |
+| NPU | Qwen3.5 4B FLM | 11 / 2 | 0.648 |
+| NVIDIA | Nemotron 3 Ultra 550B A55B | 20 / 17 | 0.624 |
+| Groq | GPT-OSS 120B | 74 / 48 | 0.747 |
+
+All four synthetic color responses matched their individual expected strings. Each worker completed 25%. Groq took one task preferred by NVIDIA. Peak overlapping request count was four and the time-weighted mean was 2.49. The worker total was 120 input and 69 output tokens. This small screen cannot establish long-run shares or token savings on development projects.
+
+A separate Tesla T4 screen loaded Qwen3 14B in 323.426 seconds including provisioning. Two consecutive requests on the same VM matched their expected strings in 87.713 and 1.925 seconds respectively. Each reported 19 input and two output tokens. The final session check found zero sessions and zero active assignments. Late Colab admission to a concurrent goal was tested with simulated endpoints only.
+
+The offline selection covers priority, duplicate IDs, dependency cycles, late arrivals, interrupted attempts, cooldown, total outage, empty answers, background dispatch, simulated accelerator refusal, session renewal and shutdown. It excludes Kaggle tests. Coordinator totals can be attached using the [event import](guides/operations.md#distributed-development).

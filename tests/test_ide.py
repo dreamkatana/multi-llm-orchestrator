@@ -240,7 +240,7 @@ class EditorTests(unittest.TestCase):
         asyncio.run(asyncio.wait_for(exercise(), 15))
 
     @unittest.skipUnless(importlib.util.find_spec("mcp"), "optional MCP SDK")
-    def test_mcp_warm_colab_session_and_2h_watchdog(self):
+    def test_mcp_warm_colab_session_and_12h_watchdog(self):
         import colab_session
         from quota_ledger import Ledger
         from tests.test_cloud import FakeCLI
@@ -256,7 +256,7 @@ class EditorTests(unittest.TestCase):
             warm_dir, ["First prompt"], call=fake, ledger=ledger, spawn_watchdog=False
         )
         self.assertFalse(first["warm_reused"])
-        self.assertEqual(first["idle_timeout_seconds"], 7200)
+        self.assertEqual(first["idle_timeout_seconds"], 43200)
         self.assertEqual(first["results"]["0"]["answer"], "warm-answer-1")
         self.assertEqual(sum(args[:2] == ("colab", "new") for args in fake.calls), 1)
         self.assertEqual(len(fake.sessions), 1)
@@ -271,7 +271,7 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(second["results"]["0"]["answer"], "warm-answer-2")
         self.assertEqual(sum(args[:2] == ("colab", "new") for args in fake.calls), 1)
 
-        # Simulate 2-hour inactivity expiration -> watchdog releases Colab VM and ledger
+        # Simulate 12-hour inactivity expiration -> watchdog releases Colab VM and ledger
         state = colab_session.read_session(warm_dir)
         state["expires_at"] = 0
         colab_session._write_session(warm_dir, state)

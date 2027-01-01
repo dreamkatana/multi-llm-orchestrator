@@ -1,4 +1,4 @@
-"""Persistent warm Colab GPU session with a local 2-hour inactivity watchdog."""
+"""Persistent warm Colab GPU session with a local 12-hour inactivity watchdog."""
 import argparse
 import json
 import os
@@ -26,7 +26,7 @@ from quota_ledger import Ledger
 from resilient_pool import atomic
 
 ROOT = Path(__file__).resolve().parent
-DEFAULT_IDLE_SECONDS = 7200  # 2 hours
+DEFAULT_IDLE_SECONDS = 12 * 60 * 60
 
 
 def _base_bundle() -> str:
@@ -479,6 +479,7 @@ def colab_warm_infer(
                     or expected_session not in colab_sessions(runner)):
                 raise ProviderError("Warm session ended")
             state, warm_reused = current, True
+            idle_timeout_seconds = current["idle_timeout_seconds"]
         else:
             state, warm_reused = ensure_warm(
                 folder, colab_gpu=colab_gpu, idle_timeout_seconds=idle_timeout_seconds,

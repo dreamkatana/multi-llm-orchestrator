@@ -441,8 +441,8 @@ def colab_infer(
     """Run up to 16 text prompts on a persistent warm Google Colab GPU session (no pre-approval required).
 
     On the first call, synchronously provisions the Colab VM, loads Ollama into VRAM (keep_alive=-1),
-    starts a 2-hour (7200s) local inactivity watchdog, and returns the answers. Subsequent calls reuse
-    the warm session immediately and reset the 2-hour inactivity timer until closed via job_stop('colab').
+    starts a 12-hour (43200s) local inactivity watchdog, and returns the answers. Subsequent calls reuse
+    the warm session immediately and reset the 12-hour inactivity timer until closed via job_stop('colab').
     """
     _validate_prompts(prompts, max_tokens, 16)
     with redirect_stdout(sys.stderr):

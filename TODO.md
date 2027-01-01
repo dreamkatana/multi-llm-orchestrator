@@ -20,3 +20,5 @@ Quotas and costs are managed manually in this version. Optional longer-term enha
 - [x] Add shared MCP scheduling, warm Colab admission, cancellation, recovery, a reusable skill and client event accounting.
 - [x] Check Kilo CLI delegation and separate warm Colab reuse with synthetic prompts.
 - [ ] Measure a comparable development workload and late Colab admission on real concurrent work. Reconcile the tool count in the pending README changes before publication.
+
+- [x] Request A100 for new sessions from the service launcher.

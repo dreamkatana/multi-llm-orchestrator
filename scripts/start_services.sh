@@ -63,7 +63,8 @@ if ! listening 8765; then
 fi
 
 if [[ "${ORCHESTRATOR_START_COLAB:-1}" == 1 ]]; then
-    GOAL_GPUS="${GOAL_GPUS:-T4}" "$python_bin" "$root/colab_session.py" --prepare         "$IDE_STATE_DIR/colab_warm" >"$run_dir/colab.log" 2>&1 &
+    GOAL_GPUS=A100 "$python_bin" "$root/colab_session.py" --prepare \
+        "$IDE_STATE_DIR/colab_warm" >"$run_dir/colab.log" 2>&1 &
     colab_pid=$!
     services[$colab_pid]="Colab startup"
     echo "Preparing Colab in the background. See $run_dir/colab.log."

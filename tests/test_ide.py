@@ -4,6 +4,8 @@ import importlib.util
 import json
 import os
 import sys
+import subprocess
+import time
 import tempfile
 import threading
 import unittest
@@ -165,6 +167,20 @@ class EditorTests(unittest.TestCase):
             chunks = list(client.chat.completions.create(**REQUEST, stream=True))
             self.assertEqual(chunks[-1].choices[0].finish_reason, "stop")
             self.assertEqual(chunks[1].choices[0].delta.content, "**ok**")
+
+    @unittest.skipUnless(importlib.util.find_spec("mcp"), "optional MCP SDK")
+    def test_deterministic_goal_submission(self):
+        manifest = dict(project="fixture", job_id="goal-fixture", workers=["gpu"], goal="One")
+        helper = "skills/distributed-development/submit.py"
+        proc = subprocess.run([sys.executable, helper], input=json.dumps(manifest), text=True,
+                              capture_output=True, check=True, timeout=20)
+        self.assertEqual(json.loads(proc.stdout)["job_id"], manifest["job_id"])
+        report = self.folder / "goals" / "project-fixture.json"
+        deadline = time.monotonic() + 10
+        while not report.exists() and time.monotonic() < deadline:
+            time.sleep(.05)
+        self.assertEqual(json.loads(report.read_text())[0]["completed"], 1)
+        self.assertEqual(len(self.worker.calls), 1)
 
     @unittest.skipUnless(importlib.util.find_spec("mcp"), "optional MCP SDK")
     def test_mcp_sdk_stdio(self):

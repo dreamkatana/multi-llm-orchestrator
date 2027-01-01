@@ -24,4 +24,3 @@ Quotas and costs are managed manually in this version. Optional longer-term enha
 - [x] Keep an existing A100 or release the managed session before requesting one from the service launcher.
 - [x] Give the warm A100 request a bounded acquisition timeout and identify the timed out provider command.
 - [x] Document editor delegation, Git checkpoints and landing-page metadata.
-- [x] Make Colab preparation opt-in when launching local services.

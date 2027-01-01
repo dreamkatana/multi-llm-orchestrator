@@ -3,6 +3,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 run_dir="$root/.runs/runtime"
+export IDE_STATE_DIR="${IDE_STATE_DIR:-$root/.runs/ide}"
 python_bin="${ORCHESTRATOR_PYTHON:-$root/.venv/bin/python}"
 umask 077
 mkdir -p "$run_dir"
@@ -61,6 +62,13 @@ if ! listening 8765; then
     services[$!]="Editor bridge"
 fi
 
+if [[ "${ORCHESTRATOR_START_COLAB:-1}" == 1 ]]; then
+    GOAL_GPUS="${GOAL_GPUS:-T4}" "$python_bin" "$root/colab_session.py" --prepare         "$IDE_STATE_DIR/colab_warm" >"$run_dir/colab.log" 2>&1 &
+    colab_pid=$!
+    services[$colab_pid]="Colab startup"
+    echo "Preparing Colab in the background. See $run_dir/colab.log."
+fi
+
 check_service() {
     local name=$1 url=$2 pid=$3 deadline=$((SECONDS + 90))
     until endpoint_ready "$url"; do
@@ -76,11 +84,15 @@ check_service() {
 check_service GPU http://127.0.0.1:8088/health "${gpu_pid:-}"
 check_service OmniRoute http://127.0.0.1:20128/v1/models "${omni_pid:-}"
 
-echo "Ctrl+C stops only services started here."
+echo 'Ctrl+C stops local services started here. Use MCP job_stop("colab") to release a ready VM.'
 while (( ${#services[@]} )); do
     for pid in "${!services[@]}"; do
         if ! kill -0 "$pid" 2>/dev/null; then
-            echo "${services[$pid]} stopped. Check $run_dir."
+            if [[ ${services[$pid]} == "Colab startup" ]]; then
+                cat "$run_dir/colab.log"
+            else
+                echo "${services[$pid]} stopped. Check $run_dir."
+            fi
             unset 'services[$pid]'
         fi
     done

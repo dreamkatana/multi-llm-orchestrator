@@ -2,7 +2,11 @@
 
 Run the commands below from the repository root. Start the model servers appropriate to your machine.
 
-On Linux, run `bash scripts/start_services.sh` or the root shortcut `bash start_services.sh`. The launcher checks the NPU, starts the editor bridge and runs OmniRoute on loopback if installed on PATH. For GPU startup, place a private Bash launcher at `.runs/runtime/gpu.sh` or set `ORCHESTRATOR_GPU_SCRIPT` to its path. Use `exec` to run the GPU server in the foreground on 127.0.0.1:8088. Keep this terminal open while using Kilo. Check the GPU and gateway readiness messages before sending work. Ctrl+C stops only processes started by this invocation. Logs are under `.runs/runtime/`.
+On Linux, run `bash scripts/start_services.sh` or the root shortcut `bash start_services.sh`. The launcher checks the NPU, starts the editor bridge and runs OmniRoute on loopback if installed on PATH. For GPU startup, place a private Bash launcher at `.runs/runtime/gpu.sh` or set `ORCHESTRATOR_GPU_SCRIPT` to its path. Use `exec` to run the GPU server in the foreground on 127.0.0.1:8088. Keep this terminal open while using Kilo. Check the GPU and gateway readiness messages before sending work. Ctrl+C stops local processes started by this invocation. Logs are under `.runs/runtime/`.
+
+The launcher also prepares a warm Colab T4 in the background. Set `GOAL_GPUS` to an ordered accelerator list to override the launcher's T4 default. Set `ORCHESTRATOR_START_COLAB=0` to skip prewarming. A Colab startup failure leaves the local services available. Inspect `.runs/runtime/colab.log` for the provisioning result.
+
+The launcher exports `IDE_STATE_DIR` to its children. The default is the repository's `.runs/ide` directory, which the editor MCP uses independently. If you override it, configure the same absolute path in the MCP client. The warm worker publishes its session, model and readiness to `colab_warm/session.json` in that directory. Use `job_status("colab")` to check availability. A ready VM stays warm for 12 hours of inactivity or until `job_stop("colab")`.
 
 ## Local routing
 

@@ -129,3 +129,21 @@ class GoalTests(unittest.TestCase):
             with self.assertRaises(warm.ProviderError):
                 warm.stop_warm(self.folder)
             cancel.assert_not_called()
+
+    def test_warm_start_resumes_only_after_confirming_absence(self):
+        from tests.test_cloud import FakeCLI
+        warm = goals.warm
+        fake = FakeCLI()
+        fake.units = 20
+        old = dict(session="old", phase="starting", cleanup="unconfirmed")
+        warm._write_session(self.folder, old)
+        with patch.dict(os.environ, GOAL_GPUS="T4"):
+            fake.sessions.add("old")
+            with self.assertRaises(warm.ProviderError):
+                warm.ensure_warm(self.folder, colab_gpu="auto", call=fake, spawn_watchdog=False)
+            self.assertEqual(fake.sessions, {"old"})
+            self.assertFalse(any(args[:2] == ("colab", "new") for args in fake.calls))
+            fake.sessions.clear()
+            state, reused = warm.ensure_warm(self.folder, colab_gpu="auto", call=fake, spawn_watchdog=False)
+            self.assertFalse(reused)
+            self.assertEqual(fake.sessions, {state["session"]})

@@ -204,10 +204,7 @@ def export_reports(db, folder):
 
 def prepare(folder, role):
     if role == "colab":
-        path = folder.parent/"colab_warm"
-        path.mkdir(mode=0o700, exist_ok=True)
-        with FileLock(str(path/"colab_warm.lock"), timeout=660):
-            return warm.ensure_warm(path, colab_gpu="auto")[0]
+        return warm.prepare_warm(folder.parent / "colab_warm")
     return fleet.pool(fleet.catalog(), fleet.quota_summary()["providers"])
 
 

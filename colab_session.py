@@ -325,10 +325,17 @@ def ensure_warm(
             raise ValueError("Invalid GOAL_GPUS")
         previous = read_session(folder)
         if previous and previous.get("cleanup") != "released":
-            if previous["phase"] == "ready":
-                order = [previous["colab_gpu"]]
-            elif previous["phase"] != "rejected":
+            runner = call or cli
+            sessions = colab_sessions(runner)
+            if previous["session"] not in sessions and not sessions and not quota("colab", runner)["active"]:
+                if ledger is not None or call is None:
+                    (ledger if ledger is not None else Ledger()).close(previous["session"])
+                previous.update(phase="absent", cleanup="released", stopped_at=time.time())
+                _write_session(folder, previous)
+            elif previous["phase"] != "ready" or previous["session"] not in sessions:
                 raise ProviderError("Reconcile pending Colab assignment first")
+            else:
+                order = [previous["colab_gpu"]]
         for gpu in order:
             try:
                 return ensure_warm(folder, colab_gpu=gpu, idle_timeout_seconds=idle_timeout_seconds,
@@ -577,11 +584,28 @@ def run_watchdog(folder: Path, *, poll_seconds: float = 15.0) -> int:
         time.sleep(min(poll_seconds, max(0.5, remaining)))
 
 
+def prepare_warm(folder: Path) -> dict[str, Any]:
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with FileLock(str(folder / "colab_warm.lock"), timeout=660):
+        return ensure_warm(folder, colab_gpu="auto")[0]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--watchdog", type=Path, required=True)
+    actions = parser.add_mutually_exclusive_group(required=True)
+    actions.add_argument("--watchdog", type=Path)
+    actions.add_argument("--prepare", type=Path)
     args = parser.parse_args()
-    return run_watchdog(args.watchdog.resolve())
+    if args.watchdog:
+        return run_watchdog(args.watchdog.resolve())
+    try:
+        state = prepare_warm(args.prepare.resolve())
+    except (ProviderError, Timeout, ValueError) as exc:
+        print(f"Colab startup unavailable: {exc}", file=sys.stderr)
+        return 1
+    print(f"Colab ready ({state['colab_gpu']}, {state['model']}, "
+          f"{state['idle_timeout_seconds']} s inactivity timeout).")
+    return 0
 
 
 if __name__ == "__main__":

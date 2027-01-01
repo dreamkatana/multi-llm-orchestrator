@@ -1,8 +1,24 @@
 # Multi-LLM Orchestrator
 
-Run independent LLM tasks across local hardware and approved cloud providers. The coordinator keeps completed results, retries unfinished work on available workers, and records the model and tokens used. Use the same task manifest to compare quality and latency.
+[![MCP server](https://img.shields.io/badge/MCP_server-7_tools-225B50)](#connect-an-mcp-client)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-306998)](#start-locally-on-linux)
+[![License](https://img.shields.io/badge/License-MIT-6545A4)](LICENSE)
 
-[Project website](https://dreamkatana.github.io/multi-llm-orchestrator/) · [Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Validation report](docs/validation.md)
+**An MCP server and command-line runner for local and cloud LLMs.** Give your coding assistant access to your GPU and NPU, route work through OmniRoute, or run batches on Colab and Kaggle.
+
+Ask your editor to draft a function on the GPU and generate test cases on the NPU. If a worker drops out, the scheduler can reassign unfinished tasks while keeping completed results.
+
+[Connect your editor](#connect-an-mcp-client) · [Run a local batch](#start-locally-on-linux) · [Live site](https://dreamkatana.github.io/multi-llm-orchestrator/) · [Benchmarks](docs/validation.md) · [Contribute](CONTRIBUTING.md)
+
+| MCP tool | What it does |
+|---|---|
+| `local_status` | Inspect configured models and memory without running inference. |
+| `local_infer` | Send independent text tasks to local GPU and NPU workers. |
+| `fleet_infer` | Add Groq and NVIDIA through OmniRoute. |
+| `colab_infer` | Reuse a warm Colab GPU across requests. |
+| `hybrid_infer` | Split a batch across local workers, Colab and Kaggle. |
+| `job_status` | Check progress and outstanding tasks. |
+| `job_stop` | Release managed Colab sessions and identify Kaggle jobs that need manual cancellation. |
 
 ## Start locally on Linux
 
@@ -36,6 +52,23 @@ For the default GPU server, check the loopback model list with `curl --fail http
 
 Inspect `.runs/first-run/results.json`. Use a new folder for a new manifest. Select `WORKERS=npu` for NPU alone or `WORKERS=gpu,npu` for both.
 
+## Connect an MCP client
+
+After the setup above, install the Model Context Protocol (MCP) SDK in the active environment. The server communicates over standard input and output. It does not need the HTTP bridge.
+
+```bash
+python -m pip install "mcp==1.30.0"
+codex mcp add multi-llm-orchestrator -- "$PWD/.venv/bin/python" "$PWD/ide_mcp.py"
+```
+
+The second command is for Codex CLI. For [Kilo Code or Antigravity](docs/guides/operations.md#editor-clients), use the same absolute Python and script paths in your client's local MCP settings.
+
+**First check** — Open a new chat and ask:
+
+> Call multi-llm-orchestrator's local_status once. Show the configured models and available memory. Do not start inference or cloud jobs.
+
+Start the model servers before requesting inference. Local tools work without cloud credentials. Cloud calls can send prompts to providers and consume quota. Use `hybrid_infer(submit=False)` for a preview. [Cloud setup](CLOUD_PROVIDERS.md)
+
 ## Choose a workflow
 
 | Goal | Entry point |
@@ -54,3 +87,7 @@ Keep credentials, editor configuration, receipts and generated outputs in ignore
 > Read AGENTS.md. Check Python and run the offline suite from the repository root. Use the `multi-llm-orchestrator` MCP or CLI workflows across local hardware, the reviewed OmniRoute fleet, Colab and Kaggle as needed. Show the run folder, actual workers/models used and any pending task IDs.
 
 See [the measurements](docs/validation.md) for what was tested and [the historical v1 reference](docs/history/v1.md) for the original workflow.
+
+## License and attribution
+
+Created by [João Santos (@dreamkatana)](https://github.com/dreamkatana). The [MIT License](LICENSE) permits commercial use, modification and redistribution. Keep the copyright and permission notices in all copies or substantial portions of the software.

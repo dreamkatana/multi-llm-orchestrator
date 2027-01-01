@@ -416,7 +416,8 @@ def ensure_warm(
 
     created = False
     try:
-        runner("colab", "new", "-s", session_name, "--gpu", colab_gpu, timeout=90)
+        runner("colab", "new", "-s", session_name, "--gpu", colab_gpu,
+               timeout=180 if colab_gpu == "A100" else 90)
         created = True
         bootstrap_file = folder / "bootstrap.py"
         atomic(bootstrap_file, render_bootstrap(session_name))

@@ -31,7 +31,7 @@ def cli(*args, timeout=30):
         proc = subprocess.run(command, capture_output=True, text=True, timeout=timeout,
                               stdin=subprocess.DEVNULL, env=dict(os.environ, BROWSER="/bin/false"))
     except subprocess.TimeoutExpired:
-        raise ProviderError(f"{args[0]} CLI timeout") from None
+        raise ProviderError(f"{args[0]} {args[1]}: timed out after {timeout:g}s") from None
     except (OSError, UnicodeError):
         raise ProviderError(f"{args[0]} CLI unavailable") from None
     if proc.returncode:

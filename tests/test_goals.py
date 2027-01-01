@@ -160,7 +160,12 @@ class GoalTests(unittest.TestCase):
                 warm._write_session(self.folder, dict(
                     session="owned", phase="ready", cleanup="unconfirmed",
                     colab_gpu="T4", devices=[dict(name=hardware)]))
-                with patch.object(warm, "cli", fake), patch.object(warm, "Ledger"), \
+                def call(*args, timeout):
+                    if args[:2] == ("colab", "new"):
+                        self.assertEqual(timeout, 180)
+                    return fake(*args, timeout=timeout)
+
+                with patch.object(warm, "cli", call), patch.object(warm, "Ledger"), \
                         patch.object(warm, "_spawn_watchdog", return_value=None), patch.dict(os.environ, GOAL_GPUS="A100"):
                     state, reused = warm.prepare_warm(self.folder, replace_with_a100=True)
                 mutations = [(args[1], args[-1]) for args in fake.calls if args[1] in ("stop", "new")]

@@ -22,3 +22,4 @@ Quotas and costs are managed manually in this version. Optional longer-term enha
 - [ ] Measure a comparable development workload and late Colab admission on real concurrent work. Reconcile the tool count in the pending README changes before publication.
 
 - [x] Keep an existing A100 or release the managed session before requesting one from the service launcher.
+- [x] Give the warm A100 request a bounded acquisition timeout and identify the timed out provider command.

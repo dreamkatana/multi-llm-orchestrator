@@ -21,4 +21,4 @@ Quotas and costs are managed manually in this version. Optional longer-term enha
 - [x] Check Kilo CLI delegation and separate warm Colab reuse with synthetic prompts.
 - [ ] Measure a comparable development workload and late Colab admission on real concurrent work. Reconcile the tool count in the pending README changes before publication.
 
-- [x] Request A100 for new sessions from the service launcher.
+- [x] Keep an existing A100 or release the managed session before requesting one from the service launcher.

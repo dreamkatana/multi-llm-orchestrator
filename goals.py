@@ -204,7 +204,7 @@ def export_reports(db, folder):
 
 def prepare(folder, role):
     if role == "colab":
-        return warm.prepare_warm(folder.parent / "colab_warm")
+        return warm.prepare_warm(folder.parent / "colab_warm")[0]
     return fleet.pool(fleet.catalog(), fleet.quota_summary()["providers"])
 
 

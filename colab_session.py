@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -276,36 +277,40 @@ def warm_status(folder: Path, *, call=None, check_remote: bool = False) -> dict[
 
 
 def stop_warm(folder: Path, *, reason: str = "stopped", call=None, ledger: Ledger | None = None) -> dict[str, Any]:
-    runner = call or cli
-    managed = call is None
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     with FileLock(str(folder / "colab_warm.lock"), timeout=60):
-        state = read_session(folder)
-        if state is None:
-            return dict(action="no_session", cleanup="not_started")
-        if reason == "expired_idle" and (state.get("phase") != "ready"
-                                         or time.time() < (state.get("expires_at") or 0)):
-            return dict(action="not_expired")
-        if state.get("cleanup") == "released":
-            return dict(action="already_released", session=state["session"], cleanup="released")
-        name = state["session"]
-        stop_colab(name, runner)
-        if reason != "expired_idle":
-            _stop_watchdog(state, folder)
-        if managed and ledger is None:
-            ledger = Ledger()
-        if ledger is not None:
-            ledger.close(name)
-        balance_after = None
-        try:
-            balance_after = quota("colab", runner)
-        except ProviderError:
-            pass
-        state.update(phase=reason, cleanup="released", stopped_at=time.time(),
-                     balance_after=balance_after)
-        _write_session(folder, state)
-        return dict(action="stopped_and_released", session=name, phase=reason,
-                    cleanup="released", balance_after=balance_after)
+        return _stop_warm_locked(folder, reason=reason, call=call, ledger=ledger)
+
+
+def _stop_warm_locked(folder, *, reason="stopped", call=None, ledger=None):
+    runner = call or cli
+    managed = call is None
+    state = read_session(folder)
+    if state is None:
+        return dict(action="no_session", cleanup="not_started")
+    if reason == "expired_idle" and (state.get("phase") != "ready"
+                                     or time.time() < (state.get("expires_at") or 0)):
+        return dict(action="not_expired")
+    if state.get("cleanup") == "released":
+        return dict(action="already_released", session=state["session"], cleanup="released")
+    name = state["session"]
+    stop_colab(name, runner)
+    if reason != "expired_idle":
+        _stop_watchdog(state, folder)
+    if managed and ledger is None:
+        ledger = Ledger()
+    if ledger is not None:
+        ledger.close(name)
+    balance_after = None
+    try:
+        balance_after = quota("colab", runner)
+    except ProviderError:
+        pass
+    state.update(phase=reason, cleanup="released", stopped_at=time.time(),
+                 balance_after=balance_after)
+    _write_session(folder, state)
+    return dict(action="stopped_and_released", session=name, phase=reason,
+                cleanup="released", balance_after=balance_after)
 
 
 def ensure_warm(
@@ -584,10 +589,20 @@ def run_watchdog(folder: Path, *, poll_seconds: float = 15.0) -> int:
         time.sleep(min(poll_seconds, max(0.5, remaining)))
 
 
-def prepare_warm(folder: Path) -> dict[str, Any]:
+def prepare_warm(folder: Path, *, replace_with_a100: bool = False) -> tuple[dict[str, Any], bool]:
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     with FileLock(str(folder / "colab_warm.lock"), timeout=660):
-        return ensure_warm(folder, colab_gpu="auto")[0]
+        if replace_with_a100:
+            current = read_session(folder)
+            if (current and current["phase"] == "ready" and current["cleanup"] != "released"
+                    and current["session"] in colab_sessions(cli)):
+                names = [device["name"] for device in current.get("devices", []) if device.get("name")]
+                if not names:
+                    raise ProviderError("Cannot verify the accelerator on the current session")
+                if any(re.search(r"\bA100\b", name, re.IGNORECASE) for name in names):
+                    return ensure_warm(folder, colab_gpu=current["colab_gpu"])
+                _stop_warm_locked(folder)
+        return ensure_warm(folder, colab_gpu="auto")
 
 
 def main() -> int:
@@ -599,11 +614,15 @@ def main() -> int:
     if args.watchdog:
         return run_watchdog(args.watchdog.resolve())
     try:
-        state = prepare_warm(args.prepare.resolve())
+        state, reused = prepare_warm(args.prepare.resolve(), replace_with_a100=True)
     except (ProviderError, Timeout, ValueError) as exc:
         print(f"Colab startup unavailable: {exc}", file=sys.stderr)
         return 1
-    print(f"Colab ready ({state['colab_gpu']}, {state['model']}, "
+    if reused:
+        print("Colab already has an A100. Keeping the current session.")
+        return 0
+    devices = ", ".join(device["name"] for device in state.get("devices", []) if device.get("name"))
+    print(f"Colab ready ({devices or state['colab_gpu']}, {state['model']}, "
           f"{state['idle_timeout_seconds']} s inactivity timeout).")
     return 0
 

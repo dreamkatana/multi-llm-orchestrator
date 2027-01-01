@@ -54,7 +54,7 @@ Keep credentials, editor configuration, receipts and generated outputs in ignore
 
 Register `ide_mcp.py` in Kilo Code, Antigravity or Codex and use the `distributed-development` skill. The `orchestrate_goal` tool accepts independent tasks, returns a goal ID immediately, and lets you append more work to the same queue. Use `job_status` to check workers, results and telemetry.
 
-On Linux, `bash start_services.sh` starts the configured local services and requests a warm Colab A100 in the background. Set `ORCHESTRATOR_START_COLAB=0` for local startup only. See the [operating guide](docs/guides/operations.md) for the session replacement policy, the 12-hour inactivity window and editor setup.
+On Linux, `bash start_services.sh` starts the configured local services. Set `ORCHESTRATOR_START_COLAB=1` to also request a warm Colab A100 in the background. See the [operating guide](docs/guides/operations.md) for the session replacement policy, the 12-hour inactivity window and editor setup.
 
 ## Give this README to a coding assistant
 

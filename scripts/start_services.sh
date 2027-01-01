@@ -62,7 +62,7 @@ if ! listening 8765; then
     services[$!]="Editor bridge"
 fi
 
-if [[ "${ORCHESTRATOR_START_COLAB:-1}" == 1 ]]; then
+if [[ "${ORCHESTRATOR_START_COLAB:-0}" == 1 ]]; then
     GOAL_GPUS=A100 "$python_bin" "$root/colab_session.py" --prepare \
         "$IDE_STATE_DIR/colab_warm" >"$run_dir/colab.log" 2>&1 &
     colab_pid=$!
